@@ -74,18 +74,18 @@ def build_gold_features():
     df_gold["release_year"] = pd.to_datetime(df_gold["release_date"], errors="coerce").dt.year.fillna(0).astype(int)
 
     # 2. Construct Weighted Metadata Soup
-    # Overview (x1) + Genres (x2) + Keywords (x2) + Director (x3) + Cast (x1) + Writers/Producers (x1)
+    # Overview (x2) + Genres (x2) + Keywords (x3) + Director (x2) + Cast (x1) + Writers/Producers (x1)
     print("[Gold 3/3] Constructing Weighted Metadata Soup...", flush=True)
     def construct_soup(row) -> str:
         parts = []
         if row["overview"]:
-            parts.append(row["overview"])
+            parts.append((row["overview"] + " ") * 2)
         if row["genres_clean"]:
             parts.append((row["genres_clean"] + " ") * 2)
         if row["keywords_clean"]:
-            parts.append((row["keywords_clean"] + " ") * 2)
+            parts.append((row["keywords_clean"] + " ") * 3)
         if row["director_clean"]:
-            parts.append((row["director_clean"] + " ") * 3)
+            parts.append((row["director_clean"] + " ") * 2)
         if row["top_cast_clean"]:
             parts.append(row["top_cast_clean"])
         if row["writers_producers_clean"]:

@@ -16,27 +16,38 @@ MANIFEST_PATH = os.path.join(RAW_DATA_DIR, "bronze_manifest.json")
 def validate_bronze_layer():
     print("Inspecting and validating Bronze Layer data storage...\n")
     
-    files = ["movies_metadata.csv", "credits.csv", "keywords.csv", "links.csv", "ratings.csv", "reviews.csv"]
+    tables = ["movies_metadata", "credits", "keywords", "links", "ratings", "reviews"]
     table_records = []
     ingestion_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     
     total_records = 0
-    for filename in files:
-        filepath = os.path.join(RAW_DATA_DIR, filename)
-        if not os.path.exists(filepath):
-            print(f"Warning: Missing file in Bronze layer: {filename}")
+    for tbl in tables:
+        csv_file = f"{tbl}.csv"
+        parquet_file = f"{tbl}.parquet"
+        csv_path = os.path.join(RAW_DATA_DIR, csv_file)
+        parquet_path = os.path.join(RAW_DATA_DIR, parquet_file)
+
+        if not os.path.exists(csv_path) and not os.path.exists(parquet_path):
+            print(f"Warning: Missing files for Bronze table: {tbl}")
             continue
-            
+
         try:
-            df = pd.read_csv(filepath)
+            # Sync to parquet if parquet is missing or older than CSV
+            if os.path.exists(csv_path) and (not os.path.exists(parquet_path) or os.path.getmtime(csv_path) > os.path.getmtime(parquet_path)):
+                temp_df = pd.read_csv(csv_path, low_memory=False)
+                temp_df.to_parquet(parquet_path, index=False)
+
+            df = pd.read_parquet(parquet_path) if os.path.exists(parquet_path) else pd.read_csv(csv_path)
             row_count = len(df)
             col_count = len(df.columns)
-            size_kb = round(os.path.getsize(filepath) / 1024, 2)
+            size_kb = round(os.path.getsize(parquet_path) / 1024, 2) if os.path.exists(parquet_path) else round(os.path.getsize(csv_path) / 1024, 2)
             total_records += row_count
             
             table_records.append({
-                "table_name": filename.replace(".csv", ""),
-                "file_name": filename,
+                "table_name": tbl,
+                "file_name": parquet_file if os.path.exists(parquet_path) else csv_file,
+                "parquet_file": parquet_file,
+                "csv_file": csv_file,
                 "row_count": row_count,
                 "col_count": col_count,
                 "columns": list(df.columns),
@@ -44,9 +55,9 @@ def validate_bronze_layer():
                 "ingested_at": ingestion_time,
                 "layer": "Bronze"
             })
-            print(f"[Bronze Verified] {filename:22s} | Rows: {row_count:6d} | Cols: {col_count:2d} | Size: {size_kb:8.2f} KB")
+            print(f"[Bronze Verified] {tbl:20s} | Rows: {row_count:6d} | Cols: {col_count:2d} | Parquet Size: {size_kb:8.2f} KB")
         except Exception as e:
-            print(f"Error reading {filename}: {e}")
+            print(f"Error reading {tbl}: {e}")
 
     manifest = {
         "pipeline_name": "TMDb_Lakehouse_Bronze_Ingestion",

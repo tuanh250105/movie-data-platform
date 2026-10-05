@@ -10,8 +10,8 @@ __pycache__/
 *.egg-info/
 
 # Data storage (git ignore raw & processed datasets)
-data/raw/*.csv
-data/raw/*.json
+data/raw/*
+!data/raw/.gitkeep
 data/backup*/
 data/silver/
 data/gold/

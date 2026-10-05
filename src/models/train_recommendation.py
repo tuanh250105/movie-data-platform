@@ -28,12 +28,22 @@ class MovieRecommender:
 
     def _build_indices(self):
         self.id_to_idx = {int(row["id"]): idx for idx, row in self.movies_df.iterrows()}
-        self.title_to_idx = {str(row["title"]).lower().strip(): idx for idx, row in self.movies_df.iterrows()}
+        # For duplicate movie titles, prioritize the most prominent title by vote_count
+        self.title_to_idx = {}
+        sorted_indices = self.movies_df.sort_values(by="vote_count", ascending=False).index
+        for idx in sorted_indices:
+            title_key = str(self.movies_df.loc[idx, "title"]).lower().strip()
+            if title_key not in self.title_to_idx:
+                self.title_to_idx[title_key] = idx
 
     def find_movie_index(self, query):
-        """Finds row index by movieId or title (exact or partial)."""
-        if isinstance(query, (int, np.integer)) or (isinstance(query, str) and query.isdigit()):
-            return self.id_to_idx.get(int(query))
+        """
+        Finds row index primarily by movieId (int or numeric string),
+        with secondary fallback to title (exact or substring).
+        """
+        if isinstance(query, (int, np.integer)) or (isinstance(query, str) and query.strip().isdigit()):
+            movie_id = int(query)
+            return self.id_to_idx.get(movie_id)
         
         q_clean = str(query).lower().strip()
         if q_clean in self.title_to_idx:
@@ -45,10 +55,12 @@ class MovieRecommender:
                 return idx
         return None
 
-    def recommend(self, query, top_k: int = 10, quality_boost: bool = True):
+    def recommend(self, query, top_k: int = 10, sort_by: str = "final", quality_boost: bool = True):
         """
         Computes cosine similarity on-the-fly using sparse dot product.
-        Latency: < 20ms for 14,000+ items.
+        Supports sort_by='final' (90% similarity + 8% rating + 2% popularity)
+        or sort_by='similarity' (100% pure content similarity).
+        Latency: < 20ms for 15,000+ items.
         """
         target_idx = self.find_movie_index(query)
         if target_idx is None:
@@ -61,17 +73,19 @@ class MovieRecommender:
         # Zero out the query movie itself
         sim_vector[target_idx] = -1.0
 
-        if quality_boost:
-            # Re-ranking: 80% content similarity + 15% normalized rating + 5% popularity
-            vote_avg = self.movies_df["vote_average"].values
-            norm_rating = np.clip(vote_avg / 10.0, 0.0, 1.0)
-            pop = self.movies_df["popularity"].values
-            norm_pop = np.clip(pop / 100.0, 0.0, 1.0)
-            final_scores = sim_vector * 0.80 + norm_rating * 0.15 + norm_pop * 0.05
-        else:
-            final_scores = sim_vector
+        # Quality re-ranking: 90% content similarity + 8% normalized rating + 2% popularity
+        vote_avg = self.movies_df["vote_average"].values
+        norm_rating = np.clip(vote_avg / 10.0, 0.0, 1.0)
+        pop = self.movies_df["popularity"].values
+        norm_pop = np.clip(pop / 100.0, 0.0, 1.0)
+        final_scores = sim_vector * 0.90 + norm_rating * 0.08 + norm_pop * 0.02
 
-        top_indices = np.argsort(final_scores)[::-1][:top_k]
+        if not quality_boost or sort_by == "similarity":
+            ranking_scores = sim_vector
+        else:
+            ranking_scores = final_scores
+
+        top_indices = np.argsort(ranking_scores)[::-1][:top_k]
         elapsed_ms = round((time.time() - start_t) * 1000, 2)
 
         results = []
@@ -86,6 +100,7 @@ class MovieRecommender:
                 "director": row.get("director_clean", ""),
                 "language": row.get("original_language", ""),
                 "vote_average": float(row.get("vote_average", 0.0)),
+                "popularity": float(row.get("popularity", 0.0)),
                 "similarity_score": round(float(sim_vector[idx]), 4),
                 "final_score": round(float(final_scores[idx]), 4),
                 "query_time_ms": elapsed_ms

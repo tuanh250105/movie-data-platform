@@ -46,14 +46,23 @@ def extract_crew_by_jobs(json_str: str, target_jobs: Set[str]) -> str:
         pass
     return ""
 
+def load_bronze_dataset(base_name: str) -> pd.DataFrame:
+    """Loads dataset from Bronze layer, prioritizing fast binary Parquet over CSV."""
+    p_path = os.path.join(BRONZE_DIR, f"{base_name}.parquet")
+    c_path = os.path.join(BRONZE_DIR, f"{base_name}.csv")
+    if os.path.exists(p_path):
+        return pd.read_parquet(p_path)
+    elif os.path.exists(c_path):
+        return pd.read_csv(c_path, dtype=str)
+    return None
+
 def transform_silver_layer():
     print("Starting Silver Layer ETL Transformation...\n", flush=True)
 
     # 1. Transform Movies Metadata (silver_movies)
-    movies_path = os.path.join(BRONZE_DIR, "movies_metadata.csv")
-    if os.path.exists(movies_path):
+    df_movies = load_bronze_dataset("movies_metadata")
+    if df_movies is not None:
         print("[Silver 1/4] Processing Movies Metadata...", flush=True)
-        df_movies = pd.read_csv(movies_path, dtype=str)
         initial_len = len(df_movies)
 
         # Deduplication
@@ -75,8 +84,9 @@ def transform_silver_layer():
         df_movies["production_companies_clean"] = df_movies["production_companies"].apply(safe_parse_json_names)
         df_movies["production_countries_clean"] = df_movies["production_countries"].apply(safe_parse_json_names)
 
-        # Fill text NA
-        df_movies["overview"] = df_movies["overview"].fillna("").astype(str).str.strip()
+        # Fill text NA & normalize newlines (prevents multiline row splitting in Power BI / CSV tools)
+        df_movies["overview"] = df_movies["overview"].fillna("").astype(str).str.replace(r"[\r\n]+", " ", regex=True).str.strip()
+        df_movies["tagline"] = df_movies["tagline"].fillna("").astype(str).str.replace(r"[\r\n]+", " ", regex=True).str.strip()
         df_movies["title"] = df_movies["title"].fillna("Unknown Title").astype(str).str.strip()
 
         # Save to Silver Parquet & CSV
@@ -87,10 +97,9 @@ def transform_silver_layer():
         print(f"Created silver_movies ({len(df_movies)} clean records, removed {initial_len - len(df_movies)} duplicates)")
 
     # 2. Transform Credits (silver_credits)
-    credits_path = os.path.join(BRONZE_DIR, "credits.csv")
-    if os.path.exists(credits_path):
+    df_credits = load_bronze_dataset("credits")
+    if df_credits is not None:
         print("[Silver 2/4] Processing Credits (Cast & Expanded Crew)...", flush=True)
-        df_credits = pd.read_csv(credits_path, dtype=str)
         df_credits = df_credits.drop_duplicates(subset=["id"]).copy()
         df_credits["id"] = pd.to_numeric(df_credits["id"], errors="coerce").astype("Int64")
 
@@ -107,10 +116,9 @@ def transform_silver_layer():
         print(f"Created silver_credits ({len(df_credits)} clean records)")
 
     # 3. Transform Keywords (silver_keywords)
-    keywords_path = os.path.join(BRONZE_DIR, "keywords.csv")
-    if os.path.exists(keywords_path):
+    df_kw = load_bronze_dataset("keywords")
+    if df_kw is not None:
         print("[Silver 3/4] Processing Keywords...", flush=True)
-        df_kw = pd.read_csv(keywords_path, dtype=str)
         df_kw = df_kw.drop_duplicates(subset=["id"]).copy()
         df_kw["id"] = pd.to_numeric(df_kw["id"], errors="coerce").astype("Int64")
 
@@ -123,18 +131,17 @@ def transform_silver_layer():
         print(f"Created silver_keywords ({len(df_kw)} clean records)")
 
     # 4. Transform Reviews (silver_reviews)
-    reviews_path = os.path.join(BRONZE_DIR, "reviews.csv")
-    if os.path.exists(reviews_path):
+    df_rev = load_bronze_dataset("reviews")
+    if df_rev is not None:
         print("[Silver 4/4] Processing User Reviews (Sentiment Dataset)...", flush=True)
-        df_rev = pd.read_csv(reviews_path, dtype=str)
         initial_rev_len = len(df_rev)
 
         df_rev = df_rev.drop_duplicates(subset=["review_id"]).copy()
         df_rev["movieId"] = pd.to_numeric(df_rev["movieId"], errors="coerce").astype("Int64")
         df_rev["rating"] = pd.to_numeric(df_rev["rating"], errors="coerce").fillna(7.0)
         
-        # Clean Review Text
-        df_rev["review_text"] = df_rev["review_text"].fillna("").astype(str).str.strip()
+        # Clean Review Text & normalize newlines
+        df_rev["review_text"] = df_rev["review_text"].fillna("").astype(str).str.replace(r"[\r\n]+", " ", regex=True).str.strip()
         df_rev = df_rev[df_rev["review_text"].str.len() > 20].copy()
 
         # Standardize Sentiment Label (positive / negative)
