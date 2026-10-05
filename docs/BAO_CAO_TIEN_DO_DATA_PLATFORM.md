@@ -28,7 +28,7 @@
 
 | Tầng dữ liệu | Bảng chính | Định dạng | Số bản ghi | Số cột | Size Parquet | Size CSV thô | Tỷ lệ tiết kiệm |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Bronze (Raw)** | `movies_metadata`, `credits`, `reviews`... | Parquet + CSV | **93.973** | 21 (movies) | **39.7 MB** | 105.1 MB | **Tiết kiệm 62.2%** |
+| **Bronze (Raw)** | `movies_metadata`, `credits`, `reviews`... | Parquet + CSV | **93.973** | 21 (movies) | **41.5 MB** | 110.4 MB | **Tiết kiệm 62.4%** |
 | **Silver (Clean)** | `silver_movies`, `silver_credits`... | Parquet + CSV | **62.231** | 24 (movies) | **43.1 MB** | 116.6 MB | **Tiết kiệm 63.0%** |
 | **Gold (Features)** | `gold_movies_features` | Parquet + CSV | **15.871** | 21 | **13.9 MB** | 24.8 MB | **Tiết kiệm 43.9%** |
 
