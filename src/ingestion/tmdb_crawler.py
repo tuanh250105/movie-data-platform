@@ -30,8 +30,10 @@ import pandas as pd
 from typing import Dict, List, Set, Optional
 try:
     from tmdb_client import get_tmdb
+    from bronze_schema import build_bronze_rows
 except ImportError:
     from src.ingestion.tmdb_client import get_tmdb
+    from src.ingestion.bronze_schema import build_bronze_rows
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RAW_DATA_DIR = os.path.join(PROJECT_ROOT, "data", "raw")
@@ -294,87 +296,13 @@ def crawl_key_driven_dataset(
 
         seen_ids.add(movie_id)
 
-        # Build Movie Record
-        genres = json.dumps(details.get("genres", []), ensure_ascii=False)
-        production_companies = json.dumps(details.get("production_companies", []), ensure_ascii=False)
-        production_countries = json.dumps(details.get("production_countries", []), ensure_ascii=False)
-        spoken_languages = json.dumps(details.get("spoken_languages", []), ensure_ascii=False)
-
-        movies_list.append({
-            "id": str(movie_id),
-            "title": details.get("title") or details.get("name") or "",
-            "original_title": details.get("original_title") or details.get("original_name") or "",
-            "overview": details.get("overview", ""),
-            "genres": genres,
-            "budget": str(details.get("budget", 0)),
-            "revenue": str(details.get("revenue", 0)),
-            "release_date": details.get("release_date") or details.get("first_air_date") or "",
-            "runtime": str(runtime),
-            "popularity": str(details.get("popularity", 0.0)),
-            "vote_average": str(details.get("vote_average", 0.0)),
-            "vote_count": str(vote_count),
-            "poster_path": poster_path or "",
-            "imdb_id": details.get("imdb_id") or f"tt{movie_id}",
-            "original_language": orig_lang,
-            "status": details.get("status", "Released"),
-            "tagline": details.get("tagline", ""),
-            "media_type": media_type,
-            "production_companies": production_companies,
-            "production_countries": production_countries,
-            "spoken_languages": spoken_languages
-        })
-
-        # Expanded Crew Roles (Director, Writer, Screenplay, Producer)
-        credits_obj = details.get("credits", {})
-        cast = credits_obj.get("cast", [])[:10]
-        key_crew_jobs = {"Director", "Writer", "Screenplay", "Producer", "Executive Producer"}
-        crew = [c for c in credits_obj.get("crew", []) if c.get("job") in key_crew_jobs][:12]
-        
-        credits_list.append({
-            "id": str(movie_id),
-            "cast": json.dumps(cast, ensure_ascii=False),
-            "crew": json.dumps(crew, ensure_ascii=False)
-        })
-
-        # Keywords
-        kw_obj = details.get("keywords", {})
-        raw_kw = kw_obj.get("keywords") or kw_obj.get("results") or []
-        keywords_list.append({
-            "id": str(movie_id),
-            "keywords": json.dumps(raw_kw, ensure_ascii=False)
-        })
-
-        # Links
-        links_list.append({
-            "movieId": str(movie_id),
-            "imdbId": (details.get("imdb_id") or "").replace("tt", ""),
-            "tmdbId": str(movie_id)
-        })
-
-        # Rating Seed
-        ratings_list.append({
-            "userId": "1",
-            "movieId": str(movie_id),
-            "rating": str(details.get("vote_average", 7.0)),
-            "timestamp": "1600000000"
-        })
-
-        # Reviews for Sentiment Analysis
-        reviews_obj = details.get("reviews", {})
-        results = reviews_obj.get("results", [])
-        for rev in results[:3]:
-            content = rev.get("content", "").strip()
-            if len(content) > 30:
-                author_rating = (rev.get("author_details") or {}).get("rating") or 7.0
-                sentiment = "positive" if author_rating >= 6.0 else "negative"
-                reviews_list.append({
-                    "review_id": rev.get("id", f"r_{movie_id}"),
-                    "movieId": str(movie_id),
-                    "movie_title": details.get("title") or details.get("name") or "",
-                    "review_text": content.replace("\n", " ").replace("\r", ""),
-                    "sentiment": sentiment,
-                    "rating": str(author_rating)
-                })
+        rows_dict = build_bronze_rows(details, media_type=media_type, poster_path=poster_path)
+        movies_list.extend(rows_dict["movies_metadata"])
+        credits_list.extend(rows_dict["credits"])
+        keywords_list.extend(rows_dict["keywords"])
+        links_list.extend(rows_dict["links"])
+        ratings_list.extend(rows_dict["ratings"])
+        reviews_list.extend(rows_dict["reviews"])
 
         if len(movies_list) % 25 == 0:
             elapsed_min = round((time.time() - start_timestamp) / 60.0, 2)

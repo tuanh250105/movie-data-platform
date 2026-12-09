@@ -22,9 +22,18 @@ class MovieRecommender:
     def __init__(self, vectorizer=None, tfidf_matrix=None, movies_df=None):
         self.vectorizer = vectorizer
         self.tfidf_matrix = tfidf_matrix
-        self.movies_df = movies_df
+        self._tfidf_T = tfidf_matrix.T.tocsr() if tfidf_matrix is not None else None
+        self._quality = None
         if movies_df is not None:
+            self.movies_df = movies_df.reset_index(drop=True)
             self._build_indices()
+            vote_avg = self.movies_df["vote_average"].values
+            norm_rating = np.clip(vote_avg / 10.0, 0.0, 1.0)
+            pop = self.movies_df["popularity"].values
+            norm_pop = np.clip(pop / 100.0, 0.0, 1.0)
+            self._quality = 0.08 * norm_rating + 0.02 * norm_pop
+        else:
+            self.movies_df = None
 
     def _build_indices(self):
         self.id_to_idx = {int(row["id"]): idx for idx, row in self.movies_df.iterrows()}
@@ -38,21 +47,25 @@ class MovieRecommender:
 
     def find_movie_index(self, query):
         """
-        Finds row index primarily by movieId (int or numeric string),
-        with secondary fallback to title (exact or substring).
+        Finds row index by movieId (for int/np.integer, excluding bool),
+        or for str: exact title match first, then numeric ID if all digits,
+        finally substring fallback.
         """
-        if isinstance(query, (int, np.integer)) or (isinstance(query, str) and query.strip().isdigit()):
-            movie_id = int(query)
-            return self.id_to_idx.get(movie_id)
-        
-        q_clean = str(query).lower().strip()
-        if q_clean in self.title_to_idx:
-            return self.title_to_idx[q_clean]
-        
-        # Substring search fallback
-        for title, idx in self.title_to_idx.items():
-            if q_clean in title:
-                return idx
+        if isinstance(query, (int, np.integer)) and not isinstance(query, bool):
+            return self.id_to_idx.get(int(query))
+
+        if isinstance(query, str):
+            q_clean = query.lower().strip()
+            if not q_clean:
+                return None
+            if q_clean in self.title_to_idx:
+                return self.title_to_idx[q_clean]
+            if q_clean.isdigit():
+                return self.id_to_idx.get(int(q_clean))
+            # Substring search fallback
+            for title, idx in self.title_to_idx.items():
+                if q_clean in title:
+                    return idx
         return None
 
     def recommend(self, query, top_k: int = 10, sort_by: str = "final", quality_boost: bool = True):
@@ -67,30 +80,38 @@ class MovieRecommender:
             return []
 
         start_t = time.time()
-        # Sparse matrix dot product: (1 x N) . (N x M) = (1 x M)
-        sim_vector = self.tfidf_matrix[target_idx].dot(self.tfidf_matrix.T).toarray().ravel()
+        # Sparse matrix dot product: (1 x N) . (N x M) = (1 x M) using precomputed CSR transpose
+        sim_vector = self.tfidf_matrix[target_idx].dot(self._tfidf_T).toarray().ravel()
 
         # Zero out the query movie itself
         sim_vector[target_idx] = -1.0
 
         # Quality re-ranking: 90% content similarity + 8% normalized rating + 2% popularity
-        vote_avg = self.movies_df["vote_average"].values
-        norm_rating = np.clip(vote_avg / 10.0, 0.0, 1.0)
-        pop = self.movies_df["popularity"].values
-        norm_pop = np.clip(pop / 100.0, 0.0, 1.0)
-        final_scores = sim_vector * 0.90 + norm_rating * 0.08 + norm_pop * 0.02
+        final_scores = sim_vector * 0.90 + self._quality
 
         if not quality_boost or sort_by == "similarity":
             ranking_scores = sim_vector
         else:
             ranking_scores = final_scores
 
-        top_indices = np.argsort(ranking_scores)[::-1][:top_k]
+        n_items = len(ranking_scores)
+        if top_k <= 0 or n_items == 0:
+            return []
+        k = min(top_k, n_items)
+        if k < n_items:
+            part_indices = np.argpartition(ranking_scores, -k)[-k:]
+            top_indices = part_indices[np.argsort(ranking_scores[part_indices])[::-1]]
+        else:
+            top_indices = np.argsort(ranking_scores)[::-1]
         elapsed_ms = round((time.time() - start_t) * 1000, 2)
 
         results = []
         for rank, idx in enumerate(top_indices, 1):
             row = self.movies_df.iloc[idx]
+            raw_poster = row.get("poster_path", "")
+            poster_path = "" if pd.isna(raw_poster) else str(raw_poster)
+            raw_vote_count = row.get("vote_count", 0)
+            vote_count = 0 if pd.isna(raw_vote_count) else int(raw_vote_count)
             results.append({
                 "rank": rank,
                 "movieId": int(row["id"]),
@@ -100,7 +121,9 @@ class MovieRecommender:
                 "director": row.get("director_clean", ""),
                 "language": row.get("original_language", ""),
                 "vote_average": float(row.get("vote_average", 0.0)),
+                "vote_count": vote_count,
                 "popularity": float(row.get("popularity", 0.0)),
+                "poster_path": poster_path,
                 "similarity_score": round(float(sim_vector[idx]), 4),
                 "final_score": round(float(final_scores[idx]), 4),
                 "query_time_ms": elapsed_ms

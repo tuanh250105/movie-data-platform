@@ -1,27 +1,81 @@
 {
-  "model_type": "TF-IDF + Balanced Logistic Regression",
+  "model_type": "TF-IDF (Negation-Preserving) + Balanced Logistic Regression",
+  "variant_name": "variant_b",
+  "evaluation_scope": "clean_test",
+  "random_state": 42,
+  "sklearn_version": "1.9.1",
   "total_reviews": 14524,
-  "train_samples": 11619,
-  "test_samples": 2905,
-  "accuracy": 0.8578,
-  "balanced_accuracy": 0.8193,
-  "macro_f1": 0.8037,
-  "weighted_f1": 0.8611,
-  "roc_auc": 0.8989,
+  "train_samples": 10776,
+  "test_samples": 2704,
+  "dropped_samples_train": 843,
+  "dropped_samples_test": 201,
+  "accuracy": 0.8539,
+  "balanced_accuracy": 0.8123,
+  "macro_f1": 0.804,
+  "weighted_f1": 0.8558,
+  "roc_auc": 0.9061,
   "positive_class": {
-    "precision": 0.9258,
-    "recall": 0.8885,
-    "f1_score": 0.9068
+    "precision": 0.9144,
+    "recall": 0.8917,
+    "f1_score": 0.9029
   },
   "negative_class": {
-    "precision": 0.6571,
-    "recall": 0.75,
-    "f1_score": 0.7005
+    "precision": 0.6791,
+    "recall": 0.7329,
+    "f1_score": 0.705
   },
   "confusion_matrix": {
-    "true_negative": 483,
-    "false_positive": 161,
-    "false_negative": 252,
-    "true_positive": 2009
+    "true_negative": 472,
+    "false_positive": 172,
+    "false_negative": 223,
+    "true_positive": 1837
+  },
+  "clean_test": {
+    "samples": 2704,
+    "accuracy": 0.8539,
+    "balanced_accuracy": 0.8123,
+    "macro_f1": 0.804,
+    "weighted_f1": 0.8558,
+    "roc_auc": 0.9061,
+    "positive_class": {
+      "precision": 0.9144,
+      "recall": 0.8917,
+      "f1_score": 0.9029
+    },
+    "negative_class": {
+      "precision": 0.6791,
+      "recall": 0.7329,
+      "f1_score": 0.705
+    },
+    "confusion_matrix": {
+      "true_negative": 472,
+      "false_positive": 172,
+      "false_negative": 223,
+      "true_positive": 1837
+    }
+  },
+  "full_test": {
+    "samples": 2905,
+    "accuracy": 0.8461,
+    "balanced_accuracy": 0.8056,
+    "macro_f1": 0.7887,
+    "weighted_f1": 0.85,
+    "roc_auc": 0.8982,
+    "positive_class": {
+      "precision": 0.9203,
+      "recall": 0.8784,
+      "f1_score": 0.8988
+    },
+    "negative_class": {
+      "precision": 0.6319,
+      "recall": 0.7329,
+      "f1_score": 0.6786
+    },
+    "confusion_matrix": {
+      "true_negative": 472,
+      "false_positive": 172,
+      "false_negative": 275,
+      "true_positive": 1986
+    }
   }
 }

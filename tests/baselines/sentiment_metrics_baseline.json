@@ -1,0 +1,27 @@
+{
+  "model_type": "TF-IDF + Balanced Logistic Regression",
+  "total_reviews": 14524,
+  "train_samples": 11619,
+  "test_samples": 2905,
+  "accuracy": 0.8578,
+  "balanced_accuracy": 0.8193,
+  "macro_f1": 0.8037,
+  "weighted_f1": 0.8611,
+  "roc_auc": 0.8989,
+  "positive_class": {
+    "precision": 0.9258,
+    "recall": 0.8885,
+    "f1_score": 0.9068
+  },
+  "negative_class": {
+    "precision": 0.6571,
+    "recall": 0.75,
+    "f1_score": 0.7005
+  },
+  "confusion_matrix": {
+    "true_negative": 483,
+    "false_positive": 161,
+    "false_negative": 252,
+    "true_positive": 2009
+  }
+}
