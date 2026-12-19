@@ -280,6 +280,61 @@ def run_evaluation():
 
     print(f"Best validation weights for User-Profile Hybrid: {best_weights} (val NDCG@10={best_val_ndcg10})", flush=True)
 
+    # Build leak-free train-only popularity & Bayesian mean rating from MovieLens TRAIN interactions ONLY
+    # (zero TMDb vote_average/popularity, zero val/test leakage!)
+    train_pairs = set()
+    for u in eval_users:
+        for r_idx in train_by_user[u]:
+            train_pairs.add((u, r_idx))
+    df_ml_train_only = df_matched[
+        df_matched.apply(lambda r: (int(r["userId"]), int(r["row_idx"])) in train_pairs, axis=1)
+    ]
+    global_tr_mean = float(df_ml_train_only["rating"].mean()) if len(df_ml_train_only) > 0 else 4.0
+    tr_stats = df_ml_train_only.groupby("row_idx")["rating"].agg(["count", "mean"])
+    n_cat = len(df_idx)
+    tr_cnt_arr = np.zeros(n_cat, dtype=np.float64)
+    tr_rat_arr = np.full(n_cat, global_tr_mean, dtype=np.float64)
+    prior_m = 5.0
+    for r_idx, row_st in tr_stats.iterrows():
+        c = float(row_st["count"])
+        tr_cnt_arr[int(r_idx)] = c
+        tr_rat_arr[int(r_idx)] = (c * float(row_st["mean"]) + prior_m * global_tr_mean) / (c + prior_m)
+    norm_tr_pop = np.log1p(tr_cnt_arr) / max(1e-9, float(np.log1p(tr_cnt_arr).max()))
+    norm_tr_rat = np.clip(tr_rat_arr / 5.0, 0.0, 1.0)
+
+    leak_free_grid = [
+        (1.00, 0.00, 0.00),
+        (0.90, 0.08, 0.02),
+        (0.80, 0.12, 0.08),
+        (0.70, 0.15, 0.15),
+        (0.60, 0.20, 0.20),
+        (0.50, 0.25, 0.25),
+        (0.40, 0.30, 0.30),
+        (0.30, 0.35, 0.35),
+        (0.20, 0.40, 0.40),
+    ]
+    lf_val_results = []
+    best_lf_weights = (0.90, 0.08, 0.02)
+    best_lf_val_ndcg10 = -1.0
+    for w_sim, w_rat, w_pop in leak_free_grid:
+        q_lf = w_rat * norm_tr_rat + w_pop * norm_tr_pop
+        val_recs_lf = {
+            u: top_k_from_scores(w_sim * user_profile_sims[u] + q_lf, train_by_user[u], k=20)
+            for u in eval_users
+        }
+        vm_lf = evaluate_predictions(val_recs_lf, val_by_user, M, matched_movies, rng, n_boot=50)
+        ndcg10_lf = vm_lf["@10"]["ndcg"]
+        lf_val_results.append({
+            "weights": {"sim": w_sim, "train_rating": w_rat, "train_pop": w_pop},
+            "val_ndcg_at_10": ndcg10_lf,
+            "val_recall_at_10": vm_lf["@10"]["recall"],
+        })
+        if ndcg10_lf > best_lf_val_ndcg10:
+            best_lf_val_ndcg10 = ndcg10_lf
+            best_lf_weights = (w_sim, w_rat, w_pop)
+
+    print(f"Best LEAK-FREE validation weights: {best_lf_weights} (val NDCG@10={best_lf_val_ndcg10})", flush=True)
+
     # 2. Final Evaluation on Held-Out Test Set (excluding train + val seen items)
     seen_tr_val = {u: train_by_user[u] | val_by_user[u] for u in eval_users}
 
@@ -292,29 +347,40 @@ def run_evaluation():
     recs_profile_pure = {}
     recs_profile_prod = {}
     recs_profile_tuned = {}
+    recs_pop_train_only = {}
+    recs_profile_lf_prod = {}
+    recs_profile_lf_tuned = {}
 
     q_curr = 0.08 * norm_rating + 0.02 * norm_pop
     q_tuned = best_weights[1] * norm_rating + best_weights[2] * norm_pop
+    q_lf_prod = 0.08 * norm_tr_rat + 0.02 * norm_tr_pop
+    q_lf_tuned = best_lf_weights[1] * norm_tr_rat + best_lf_weights[2] * norm_tr_pop
 
     for u in eval_users:
         excl = seen_tr_val[u]
         avail = [idx for idx in matched_row_pool if idx not in excl]
         recs_random[u] = rng.choice(avail, size=min(20, len(avail)), replace=False).tolist()
         recs_pop[u] = top_k_from_scores(pop_scores, excl, k=20)
+        recs_pop_train_only[u] = top_k_from_scores(tr_cnt_arr, excl, k=20)
         recs_pure_last[u] = top_k_from_scores(user_last_sims[u], excl, k=20)
         recs_hybrid_last[u] = top_k_from_scores(0.90 * user_last_sims[u] + q_curr, excl, k=20)
         recs_profile_pure[u] = top_k_from_scores(user_profile_sims[u], excl, k=20)
         recs_profile_prod[u] = top_k_from_scores(0.90 * user_profile_sims[u] + q_curr, excl, k=20)
         recs_profile_tuned[u] = top_k_from_scores(best_weights[0] * user_profile_sims[u] + q_tuned, excl, k=20)
+        recs_profile_lf_prod[u] = top_k_from_scores(0.90 * user_profile_sims[u] + q_lf_prod, excl, k=20)
+        recs_profile_lf_tuned[u] = top_k_from_scores(best_lf_weights[0] * user_profile_sims[u] + q_lf_tuned, excl, k=20)
 
     all_recs = {
         "random": recs_random,
         "most_popular": recs_pop,
+        "most_popular_train_only": recs_pop_train_only,
         "tfidf_pure_last_item": recs_pure_last,
         "tfidf_hybrid_090_008_002": recs_hybrid_last,
         "tfidf_user_profile_pure_cosine": recs_profile_pure,
         "tfidf_user_profile_090_008_002": recs_profile_prod,
         "tfidf_user_profile_hybrid": recs_profile_tuned,
+        "profile_090_008_002_leak_free": recs_profile_lf_prod,
+        "profile_hybrid_leak_free": recs_profile_lf_tuned,
     }
 
     models_test_eval = {}
@@ -331,6 +397,10 @@ def run_evaluation():
         ("tfidf_user_profile_hybrid", "tfidf_hybrid_090_008_002"),
         ("tfidf_user_profile_pure_cosine", "most_popular"),
         ("tfidf_user_profile_hybrid", "tfidf_user_profile_pure_cosine"),
+        ("profile_hybrid_leak_free", "profile_090_008_002_leak_free"),
+        ("profile_hybrid_leak_free", "most_popular"),
+        ("profile_hybrid_leak_free", "most_popular_train_only"),
+        ("profile_hybrid_leak_free", "tfidf_user_profile_pure_cosine"),
     ]
     paired_bootstrap = {}
     for a_name, b_name in paired_pairs:
@@ -389,6 +459,15 @@ def run_evaluation():
             "TMDb vote_average and popularity are current snapshots (post-split temporal leakage risk). "
             "tfidf_pure_last_item and tfidf_user_profile_pure_cosine exclude both fields (w_sim=1.0, w_rating=0.0, w_pop=0.0)."
         ),
+        "leak_free_train_only_tuning": {
+            "grid_results": lf_val_results,
+            "selected_weights": {
+                "sim": best_lf_weights[0],
+                "train_rating": best_lf_weights[1],
+                "train_pop": best_lf_weights[2],
+            },
+            "note": "Popularity (log1p count) and Bayesian mean rating (m=5) computed strictly from MovieLens TRAIN interactions only (zero TMDb snapshot, zero val/test leakage).",
+        },
         "test_results": models_test_eval,
         "paired_bootstrap_1000": paired_bootstrap,
     }

@@ -4,7 +4,10 @@
 
 Hệ thống cá nhân hóa gợi ý (`src/serving/user_store.py`) được thiết kế theo nguyên tắc **thu thập tối thiểu (Data Minimization)**:
 
-- **Định danh ẩn danh**: Khi người dùng tương tác lần đầu, server cấp một cookie ngẫu nhiên `ml_uid` (UUIDv4, `HttpOnly`, `SameSite=Lax`, thời hạn 1 năm). Hệ thống **không** thu thập họ tên, email, mật khẩu, số điện thoại hay thông tin nhận dạng cá nhân (PII).
+- **Định danh ẩn danh**: Khi người dùng tương tác lần đầu, server cấp một cookie ngẫu nhiên `ml_uid` (UUIDv4, `HttpOnly`, `SameSite=Lax`, tự bật cờ `Secure` khi chạy qua HTTPS / `FORCE_SECURE_COOKIE=true`, thời hạn 1 năm). Hệ thống **không** thu thập họ tên, email, mật khẩu, số điện thoại hay thông tin nhận dạng cá nhân (PII).
+- **Bảo vệ CSRF cho các endpoint thay đổi trạng thái** (`POST /api/feedback`, `POST /api/watchlist`, `POST /api/impressions`, `DELETE /api/user/me`):
+  - Nếu request mang header `Origin` hoặc `Referer` từ tên miền khác `request.host`, server từ chối bằng `HTTP 403 (CSRF_ORIGIN_MISMATCH)`.
+  - Khi **vắng cả `Origin` lẫn `Referer`** (ví dụ gọi từ `curl` hoặc client CLI không phải trình duyệt), server **cho qua** để giữ tính tiện dụng API; trên trình duyệt thật, `SameSite=Lax` + việc trình duyệt luôn gửi `Origin` với cross-site `POST`/`DELETE` + yêu cầu `Content-Type: application/json` ngăn chặn tấn công CSRF.
 - **4 bảng lưu trữ tối thiểu trong SQLite** (`data/user/users.db`, cấu trúc SQL chuẩn sẵn sàng chuyển sang PostgreSQL):
   1. `users (user_id, created_at)` — mã UUID ẩn danh.
   2. `feedback (user_id, movie_id, action, updated_at)` — danh sách phim thích (`like`) / không thích (`dislike`).

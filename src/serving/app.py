@@ -710,7 +710,7 @@ def get_personal_recommendations():
     return jsonify({
         "status": "success",
         "strategy": strategy,
-        "weights": "0.80 Sim + 0.12 Rating + 0.08 Pop (MovieLens validation-tuned)"
+        "weights": "0.90 Sim + 0.08 Rating + 0.02 Pop (unified production weights)"
         if strategy == "hybrid_user_profile"
         else "Cold-start quality/popularity fallback",
         "liked_count": len(state["likes"]),

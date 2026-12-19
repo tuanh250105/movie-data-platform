@@ -82,6 +82,20 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         self.assertEqual(r_csrf_del.status_code, 403)
         self.assertEqual(r_csrf_del.get_json()["error_code"], "CSRF_ORIGIN_MISMATCH")
 
+        # Cross-origin Referer (when Origin is absent) is also rejected
+        r_csrf_ref = self.client.post(
+            "/api/watchlist",
+            json={"movieId": 155, "action": "add"},
+            headers={"Referer": "https://evil.example.com/attack.html"},
+        )
+        self.assertEqual(r_csrf_ref.status_code, 403)
+        self.assertEqual(r_csrf_ref.get_json()["error_code"], "CSRF_ORIGIN_MISMATCH")
+
+        # Absent Origin AND Referer (non-browser CLI / curl) is intentionally allowed;
+        # browser CSRF is blocked by SameSite=Lax cookie + Origin header on cross-site POST/DELETE.
+        r_no_origin = self.client.post("/api/watchlist", json={"movieId": 155, "action": "add"})
+        self.assertEqual(r_no_origin.status_code, 200)
+
     def test_cold_start_and_personal_hybrid_and_verified_cascade_delete(self):
         # Cold start (0 likes) -> cold_start_fallback
         r_cold = self.client.get("/api/recommend/personal?top_k=5")

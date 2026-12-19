@@ -46,6 +46,11 @@ FORBIDDEN_STALE_STRINGS = [
     "lọc cộng tác đã triển khai",
     "collaborative filtering implemented",
     "src/pipeline/spark_session.py",
+    "vượt most_popular",
+    "vượt `most_popular`",
+    "tốt hơn most_popular",
+    "tốt hơn `most_popular`",
+    "do UDF Python",
 ]
 
 DOC_FILES = [

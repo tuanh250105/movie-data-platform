@@ -136,13 +136,13 @@ class MovieRecommender:
         liked_movie_ids,
         disliked_movie_ids=None,
         top_k: int = 10,
-        weights=(0.80, 0.12, 0.08),
+        weights=(0.90, 0.08, 0.02),
     ):
         """
         Hybrid personal recommendation using a user taste profile:
         L2-normalized mean TF-IDF vector of liked movies (optionally subtracting 0.25x
-        mean disliked vector), combined with normalized rating & popularity weights
-        calibrated on the MovieLens validation set.
+        mean disliked vector), combined with the unified production quality weights
+        (0.90 similarity / 0.08 rating / 0.02 popularity — same as item-to-item recommend()).
         Falls back to top quality/popular catalog movies for cold-start users (0 valid likes).
         """
         start_t = time.time()
