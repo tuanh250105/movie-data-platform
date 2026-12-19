@@ -75,10 +75,10 @@ flowchart TD
 | Tầng kiến trúc | Công nghệ đang chạy | Phạm vi kỹ thuật chi tiết |
 | :--- | :--- | :--- |
 | **Ingestion Layer** | Python 3.14, TMDb REST API, Requests | Thu thập đa nguồn gồm **4 nhóm phân loại chính** (19 Genres, 11 Keywords, 10 Regional Cinema, 3 Eras) và **6 luồng nền tảng** (Popular, All-Time Classics, Weekly Trending, Hidden Gems, Anime, TV Series); bộ lọc chất lượng thích ứng, Schema Guard (`bronze_schema.py`), đồng bộ CSV→Parquet (`bronze_sync.py`) và kiểm toán (`validate_bronze.py`). |
-| **Storage & ETL Layer** | Pandas 3.0.5, PyArrow 25.0.1, Apache Parquet (Snappy) | Lưu song song CSV (ghi nối tiếp) + Parquet Snappy (đọc cột nhanh); khử trùng lặp 100% theo `id`/`review_id`; phẳng hóa JSON (`genres_clean`, `top_cast_clean`, `director_clean`, `writers_producers_clean`, `keywords_clean`); gắn nhãn `unlabeled` cho review thiếu điểm. *(Ghi chú: `src/pipeline/spark_session.py` là cấu hình mở rộng cho PySpark/Iceberg ở quy mô cụm, chưa tích hợp vào pipeline cục bộ; Power BI Desktop đã được thử nghiệm đọc trực tiếp tệp Silver Parquet.)* |
+| **Storage & ETL Layer** | DuckDB 2.0.1, Delta Lake (`deltalake` 1.7.0), Pandas 3.0.5, PyArrow 25.0.1, Apache Parquet (Snappy) | Hỗ trợ song song `--engine duckdb` (SQL + bảng Delta ACID `MERGE` / Time Travel không cần JVM, 100% parity `MD5`) và `--engine pandas` dự phòng; khử trùng lặp 100% theo `id`/`review_id`; phẳng hóa JSON (`genres_clean`, `top_cast_clean`, `director_clean`, `writers_producers_clean`, `keywords_clean`); gắn nhãn `unlabeled` cho review thiếu điểm. *(Cấu hình PySpark/Iceberg cho cụm lớn lưu trữ tại `docs/future/spark_session.py`, không import vào luồng chính; xem hướng dẫn nối Power BI Desktop tại [docs/powerbi.md](docs/powerbi.md).)* |
 | **Gold Feature Store** | Pandas, PyArrow Parquet | Hợp nhất `silver_movies`, `silver_credits`, `silver_keywords` thành `gold_movies_features.parquet` (20 cột, 0% null `metadata_soup` theo công thức V2). |
 | **Machine Learning Tier** | Scikit-learn 1.9.1, SciPy CSR, Joblib | 1. **Recommender**: TF-IDF (20.000 đặc trưng, n-gram 1–2, sublinear TF), tính sẵn chuyển vị CSR `_tfidf_T` trong RAM + `np.argpartition`, tái xếp hạng `0,90 Sim + 0,08 Rating + 0,02 Pop`.<br/>2. **Sentiment (Biến thể B)**: TF-IDF (10.000 đặc trưng, giữ lại 11 từ phủ định `not, no, never, ...`) + `LogisticRegression(class_weight='balanced')`, loại mẫu thiếu điểm khỏi tập huấn luyện, kiểm định chéo 5×3 (`evaluate_sentiment_cv.py`). |
-| **Serving & MLOps** | Flask 3.1.3, Gunicorn 27.0.1, Docker (`python:3.14-slim`) | REST API 4 endpoint + giao diện Web tĩnh tại `/`; warmup lúc khởi động, Fast-Path rate limit (`10 calls/min`, `timeout=5s, retries=1`, tự tắt an toàn khi thiếu khóa hoặc chưa mount `data/raw`), JSON error handlers, non-root `appuser` (uid 1000). |
+| **Serving & MLOps** | Flask 3.1.3, Gunicorn 27.0.1, SQLite (`user_store.py`), Docker (`python:3.14-slim`), Caddy HTTPS | REST API đầy đủ (tìm kiếm, gợi ý nội dung & gợi ý cá nhân hóa lai `/api/recommend/personal`, phản hồi/watchlist ẩn danh, phân tích cảm xúc, hot-reload `/api/admin/reload`, `/api/health` mở rộng); giới hạn tốc độ theo IP, cờ `FAST_PATH_ALLOW_WRITE=false` mặc định cho bản công khai, Web UI di động tại `/` + trang quyền riêng tư `/privacy`, quản lý phiên bản & rollback (`model_registry.py`), sao lưu/khôi phục (`tools/backup_restore.py`) và triển khai HTTPS (`docker-compose.prod.yml`). |
 
 *(Lưu ý về thư mục `.agents/` và các tệp `AGENTS.md`: đây là cấu hình quy trình phát triển có hỗ trợ tác tử AI theo vai trò — không phải hệ thống đa tác tử chạy lúc vận hành.)*
 
@@ -104,6 +104,11 @@ flowchart TD
   - **Sentiment Classifier (Biến thể B — giữ 11 từ phủ định, bỏ nhãn không đáng tin khỏi train)**: lọc `word_count >= 10` còn **14.524** bài (`total_reviews` trong JSON); huấn luyện trên **10.776** mẫu sạch (bỏ 843 mẫu không đáng tin). Trên **tập test sạch (2.704 mẫu)**: Accuracy **85,39%**, Balanced Accuracy **81,23%**, Macro F1 **80,40%**, ROC-AUC **0,9061**, F1 lớp âm **70,50%**. Trên **tập test đầy đủ (2.905 mẫu)**: Macro F1 **78,87%**, ROC-AUC **0,8982**. Kiểm định chéo **5 fold × 3 lần lặp** trên tập sạch: Accuracy **0,8513 ± 0,0066**, Macro F1 **0,8042 ± 0,0080**, Balanced Accuracy **0,8182 ± 0,0075**, ROC-AUC **0,9086 ± 0,0042**.
   - **Độ trễ Serving API (trong container Docker, Gunicorn 1 worker × 4 threads)**: `/api/search` **12,3 ms** (p95 18,6 ms), `/api/sentiment` **5,7 ms** (p95 7,4 ms).
 <!-- AUTO:END README_METRICS -->
+
+### Nâng cấp Sản phẩm v2 (đồng bộ tự động từ `docs/facts.json`)
+
+<!-- AUTO:BEGIN README_V2_HIGHLIGHTS -->
+<!-- AUTO:END README_V2_HIGHLIGHTS -->
 
 ---
 
@@ -170,7 +175,13 @@ Chi tiết phân tích định lượng và hướng phát triển xem tại M�
 - **Ngữ nghĩa tuyến tính Sentiment**: Dù Biến thể B cải thiện rõ trên CV 5×3 (`Macro F1 0,8042`, `ROC-AUC 0,9086`), mô hình TF-IDF + Logistic Regression vẫn đạt `3/7` trên kịch bản khó và `7/20` trên bộ câu phủ định ngắn (chuyển lỗi từ câu phủ định âm sang câu phủ định dương), chưa xử lý tốt mỉa mai ẩn dụ và phủ định khoảng cách xa.
 - **Chất lượng dữ liệu & nhãn**: Nhãn cảm xúc suy từ ngưỡng `rating >= 6,0` (còn 1.074 review thiếu điểm `unlabeled`), chia train/test theo review chưa nhóm theo phim, ~7,11% phim thiếu `keywords_clean`, `links.csv`/`ratings.csv` là dữ liệu giả lập không dùng ở Silver/Gold.
 - **Gợi ý thuần nội dung**: Chưa cá nhân hóa theo người dùng; hiện tượng mù tông màu (*Interstellar* → *Holiday on Mars*, *Inception* → phim hoạt hình về giấc mơ); `popularity/100` bị bão hòa ở 136 phim; phim mới từ Fast-Path chưa tự nạp vào ma trận TF-IDF trong RAM (`NOT_IN_MODEL_YET`).
-- **Hạ tầng cục bộ**: `spark_session.py` mới dừng ở cấu hình mở rộng chưa tích hợp vào luồng chạy chính.
+- **Hạ tầng cục bộ**: `docs/future/spark_session.py` chỉ là cấu hình tham khảo cho cụm lớn, không import vào luồng chính.
+- **Tài liệu chuyên sâu v2**:
+  - [docs/LIMITATIONS.md](docs/LIMITATIONS.md) — Danh sách đầy đủ hạn chế định lượng (phủ định 7/20, định nghĩa đếm trùng tựa đề 520/1.105, MovieLens intersection bias, chưa dùng lọc cộng tác).
+  - [docs/DEPLOY.md](docs/DEPLOY.md) — Hướng dẫn triển khai Production (`docker-compose.prod.yml` + Caddy HTTPS), đo RAM/CPU `docker stats` và sao lưu/khôi phục.
+  - [docs/PRIVACY.md](docs/PRIVACY.md) — Chính sách quyền riêng tư Zero-PII (cookie `ml_uid`, `DELETE /api/user/me`), giấy phép TMDb & MovieLens.
+  - [docs/powerbi.md](docs/powerbi.md) — Hướng dẫn kết nối Power BI Desktop vào tầng Silver Parquet.
+  - [docs/movielens_license_and_eval.md](docs/movielens_license_and_eval.md) & [docs/delta_time_travel_demo.md](docs/delta_time_travel_demo.md).
 
 ---
 

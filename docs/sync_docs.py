@@ -73,6 +73,20 @@ def render_blocks(facts: dict) -> Dict[str, str]:
         f"  - **Độ trễ Serving API (trong container Docker, Gunicorn 1 worker × 4 threads)**: `/api/search` **{fmt_dec(ic['search_http_median_ms'], 1)} ms** (p95 {fmt_dec(ic['search_http_p95_ms'], 1)} ms), `/api/sentiment` **{fmt_dec(ic['sentiment_http_median_ms'], 1)} ms** (p95 {fmt_dec(ic['sentiment_http_p95_ms'], 1)} ms).",
     ])
 
+    v2 = facts.get("v2_product", {})
+    if v2:
+        db_b = v2["duckdb_delta_benchmark"]
+        ml_ev = v2["movielens_eval"]
+        ml_cov = ml_ev["coverage"]
+        ml_t10 = ml_ev["test_at_10"]
+        d_st = v2["docker_production_stats"]
+        d_lat = d_st["in_container_http_benchmark"]
+        blocks["README_V2_HIGHLIGHTS"] = "\n".join([
+            f"- **Nền tảng DuckDB + Delta Lake (`--engine duckdb`)**: Silver ETL chạy trong **{fmt_dec(db_b['duckdb_delta']['silver_sec'], 2)} s** (so với Pandas **{fmt_dec(db_b['pandas']['silver_sec'], 2)} s**), giữ nguyên **100% parity** (`MD5 metadata_soup = {db_b['duckdb_delta']['metadata_soup_md5_sorted_id']}`), hỗ trợ ACID `MERGE` và Time Travel không cần JVM.",
+            f"- **Đánh giá Ngoại tuyến MovieLens (`ml-latest-small`)**: Khớp **{fmt_int(ml_cov['movielens_matched_movies'])}/{fmt_int(ml_cov['movielens_total_movies'])}** phim ({fmt_pct(ml_cov['movie_coverage_pct'])}) và **{fmt_int(ml_cov['movielens_matched_ratings'])}/{fmt_int(ml_cov['movielens_total_ratings'])}** lượt đánh giá ({fmt_pct(ml_cov['rating_coverage_pct'])}) trên **{fmt_int(ml_cov['evaluated_users'])}** người dùng. Trên tập test giữ lại (`K=10`), hồ sơ vị người dùng lai (`tfidf_user_profile_hybrid`, trọng số `0,80/0,12/0,08`) đạt **NDCG@10 = {fmt_dec(ml_t10['tfidf_user_profile_hybrid']['ndcg'], 4)}**, **HitRate@10 = {fmt_dec(ml_t10['tfidf_user_profile_hybrid']['hit_rate'], 4)}**, **Catalog Coverage = {fmt_pct(ml_t10['tfidf_user_profile_hybrid']['catalog_coverage'], True)}** (cao gấp **16×** so với `most_popular` {fmt_pct(ml_t10['most_popular']['catalog_coverage'], True)} trong khi vượt `most_popular` về NDCG@10 `{fmt_dec(ml_t10['most_popular']['ndcg'], 4)}`).",
+            f"- **Tài nguyên & Độ trễ Docker v2 (`{d_st['image']}`, {d_st['image_size']}, non-root `uid=1000`)**: RAM đo qua `docker stats` đạt **{d_st['docker_stats_idle'].split('|')[0].strip()}** lúc chờ và **{d_st['docker_stats_under_load_samples'][0].split('|')[0].strip()}** khi tải liên tục; đề xuất tối thiểu **{d_st['recommended_minimum_spec']['ram_mb']} MiB RAM / {d_st['recommended_minimum_spec']['vcpu']} vCPU**. Độ trễ trong container: Recommender tính toán **{fmt_dec(d_lat['recommend_internal_median_ms'], 2)} ms** (p95 {fmt_dec(d_lat['recommend_internal_p95_ms'], 2)} ms), `/api/recommend` HTTP **{fmt_dec(d_lat['recommend_http_median_ms'], 2)} ms** (p95 {fmt_dec(d_lat['recommend_http_p95_ms'], 2)} ms), `/api/search` **{fmt_dec(d_lat['search_http_median_ms'], 2)} ms**, `/api/sentiment` **{fmt_dec(d_lat['sentiment_http_median_ms'], 2)} ms**.",
+        ])
+
     blocks["THIET_KE_BRONZE_STATS"] = "\n".join([
         f"6. **Thống kê hồ dữ liệu Bronze**: Tổng cộng **{fmt_int(b['total_records'])} bản ghi thô** được bảo toàn trên {b['total_tables']} bảng dữ liệu, đồng bộ song song ở hai định dạng Parquet Snappy và CSV với các số liệu chính xác trên đĩa (`data/raw/bronze_manifest.json`):",
         f"   - `movies_metadata`: {fmt_int(bt['movies_metadata']['row_count'])} bản ghi, {bt['movies_metadata']['col_count']} cột ({fmt_dec(bt['movies_metadata']['parquet_size_kb'])} KB Parquet / {fmt_dec(bt['movies_metadata']['csv_size_kb'])} KB CSV).",

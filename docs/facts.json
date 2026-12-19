@@ -489,5 +489,192 @@
         "sentiment_median_ms": 1.038
       }
     }
+  },
+  "v2_product": {
+    "duckdb_delta_benchmark": {
+      "pandas": {
+        "engine": "pandas",
+        "silver_sec": 14.175,
+        "gold_sec": 6.868,
+        "gold_rows": 15871,
+        "gold_cols": 20,
+        "metadata_soup_md5_sorted_id": "e021bec75356abe06a0aa74b942d6448",
+        "matches_phase0_md5": true,
+        "validate_silver": "PASSED",
+        "validate_gold": "PASSED"
+      },
+      "duckdb_delta": {
+        "engine": "duckdb",
+        "silver_sec": 15.897,
+        "gold_sec": 6.771,
+        "gold_rows": 15871,
+        "gold_cols": 20,
+        "metadata_soup_md5_sorted_id": "e021bec75356abe06a0aa74b942d6448",
+        "matches_phase0_md5": true,
+        "validate_silver": "PASSED",
+        "validate_gold": "PASSED"
+      },
+      "time_travel_verified": {
+        "v0_rows": 1,
+        "v1_rows": 2
+      }
+    },
+    "movielens_eval": {
+      "dataset": "MovieLens ml-latest-small",
+      "coverage": {
+        "movielens_total_movies": 9724,
+        "movielens_matched_movies": 5005,
+        "movie_coverage_pct": 51.47,
+        "movielens_total_ratings": 100836,
+        "movielens_matched_ratings": 82247,
+        "rating_coverage_pct": 81.57,
+        "evaluated_users": 600,
+        "intersection_bias_note": "Evaluation is restricted to movies present in both MovieLens ml-latest-small and our TMDb catalog; older niche titles not in our popularity-filtered catalog are excluded."
+      },
+      "selected_weights": {
+        "sim": 0.8,
+        "rating": 0.12,
+        "pop": 0.08
+      },
+      "test_at_10": {
+        "random": {
+          "precision": 0.0027,
+          "precision_ci95": [
+            0.0015,
+            0.004
+          ],
+          "recall": 0.0016,
+          "recall_ci95": [
+            0.0005,
+            0.0028
+          ],
+          "ndcg": 0.003,
+          "ndcg_ci95": [
+            0.0015,
+            0.0045
+          ],
+          "hit_rate": 0.0267,
+          "catalog_coverage": 0.7013,
+          "intra_list_diversity": 0.9861
+        },
+        "most_popular": {
+          "precision": 0.0372,
+          "precision_ci95": [
+            0.0302,
+            0.044
+          ],
+          "recall": 0.0341,
+          "recall_ci95": [
+            0.0285,
+            0.0402
+          ],
+          "ndcg": 0.0392,
+          "ndcg_ci95": [
+            0.0327,
+            0.0458
+          ],
+          "hit_rate": 0.24,
+          "catalog_coverage": 0.0076,
+          "intra_list_diversity": 0.956
+        },
+        "tfidf_pure_last_item": {
+          "precision": 0.0112,
+          "precision_ci95": [
+            0.0083,
+            0.0143
+          ],
+          "recall": 0.0106,
+          "recall_ci95": [
+            0.0076,
+            0.014
+          ],
+          "ndcg": 0.0141,
+          "ndcg_ci95": [
+            0.01,
+            0.0186
+          ],
+          "hit_rate": 0.095,
+          "catalog_coverage": 0.4915,
+          "intra_list_diversity": 0.8983
+        },
+        "tfidf_hybrid_090_008_002": {
+          "precision": 0.0137,
+          "precision_ci95": [
+            0.0105,
+            0.0182
+          ],
+          "recall": 0.0122,
+          "recall_ci95": [
+            0.0091,
+            0.0164
+          ],
+          "ndcg": 0.0173,
+          "ndcg_ci95": [
+            0.0132,
+            0.0217
+          ],
+          "hit_rate": 0.1117,
+          "catalog_coverage": 0.4777,
+          "intra_list_diversity": 0.8997
+        },
+        "tfidf_user_profile_hybrid": {
+          "precision": 0.0347,
+          "precision_ci95": [
+            0.0292,
+            0.0405
+          ],
+          "recall": 0.0301,
+          "recall_ci95": [
+            0.0238,
+            0.0369
+          ],
+          "ndcg": 0.0416,
+          "ndcg_ci95": [
+            0.0347,
+            0.0483
+          ],
+          "hit_rate": 0.2417,
+          "catalog_coverage": 0.1239,
+          "intra_list_diversity": 0.9236
+        }
+      }
+    },
+    "docker_production_stats": {
+      "image": "movie-serving-api:v2",
+      "image_size": "923MB",
+      "container_user": "uid=1000(appuser) gid=1000(appuser) groups=1000(appuser)",
+      "env_in_image": false,
+      "health_summary": {
+        "status": "HEALTHY",
+        "model_version": "v1.0-thesis",
+        "catalog_size": null,
+        "fast_path_status": "DISABLED",
+        "fast_path_allow_write": false
+      },
+      "docker_stats_idle": "223.7MiB / 15.47GiB|1.41%|0.06%",
+      "docker_stats_under_load_samples": [
+        "252.5MiB / 15.47GiB|1.59%|106.70%"
+      ],
+      "in_container_http_benchmark": {
+        "base_url": "http://127.0.0.1:5000",
+        "warmup_calls": 5,
+        "timed_calls": 100,
+        "movie_id": 155,
+        "recommend_internal_median_ms": 0.74,
+        "recommend_internal_p95_ms": 1.211,
+        "recommend_http_median_ms": 3.961,
+        "recommend_http_p95_ms": 6.549,
+        "search_http_median_ms": 5.464,
+        "search_http_p95_ms": 9.084,
+        "sentiment_http_median_ms": 2.785,
+        "sentiment_http_p95_ms": 4.304
+      },
+      "recommended_minimum_spec": {
+        "ram_mb": 512,
+        "vcpu": 1,
+        "disk_gb": 2,
+        "notes": "Single Gunicorn worker (1 worker x 4 threads) keeps ~150-220 MiB resident RAM; 512 MiB limit provides comfortable headroom."
+      }
+    }
   }
 }

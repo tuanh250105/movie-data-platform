@@ -38,6 +38,9 @@ def build_facts() -> dict:
     cv_5x3 = _load_json("tests/baselines/sentiment_cv_5x3.json")
     var_eval = _load_json("tests/baselines/sentiment_variants_eval.json")
     api_bench = _load_json("tests/baselines/api_latency_benchmark.json")
+    duckdb_bench = _load_json("tests/baselines/v2_phase1_duckdb_benchmark.json")
+    recsys_eval = _load_json("tests/baselines/recsys_eval.json")
+    docker_stats = _load_json("tests/baselines/v2_phase6_docker_stats.json")
 
     # Bronze table summaries
     bronze_tables = {t["table_name"]: t for t in bronze["tables"]}
@@ -270,6 +273,19 @@ def build_facts() -> dict:
             },
         },
         "serving_latency": api_bench,
+        "v2_product": {
+            "duckdb_delta_benchmark": duckdb_bench,
+            "movielens_eval": {
+                "dataset": recsys_eval["dataset"],
+                "coverage": recsys_eval["coverage"],
+                "selected_weights": recsys_eval["validation_weight_tuning"]["selected_weights"],
+                "test_at_10": {
+                    name: metrics["@10"]
+                    for name, metrics in recsys_eval["test_results"].items()
+                },
+            },
+            "docker_production_stats": docker_stats,
+        },
     }
 
     with open(FACTS_OUT_PATH, "w", encoding="utf-8") as f:

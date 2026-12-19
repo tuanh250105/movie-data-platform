@@ -43,12 +43,22 @@ FORBIDDEN_STALE_STRINGS = [
     "Exponential Backoff",
     "0.25s",
     "King & Zeng",
+    "lọc cộng tác đã triển khai",
+    "collaborative filtering implemented",
+    "src/pipeline/spark_session.py",
 ]
 
 DOC_FILES = [
     "README.md",
     "docs/THIET_KE_KY_THUAT_KHOA_LUAN.md",
     "docs/BAO_CAO_TIEN_DO_DATA_PLATFORM.md",
+]
+
+AUXILIARY_DOCS = [
+    "docs/powerbi.md",
+    "docs/DEPLOY.md",
+    "docs/PRIVACY.md",
+    "docs/LIMITATIONS.md",
 ]
 
 
@@ -217,6 +227,19 @@ def main():
                 print(f"  [OK]   {rel_doc}: Clean (0 stale strings, all required facts present)")
             else:
                 print(f"  [WARN] {rel_doc}: stale={found_stale}, missing={missing_req}")
+
+        for aux_doc in AUXILIARY_DOCS:
+            full_aux = os.path.join(PROJECT_ROOT, aux_doc)
+            if not os.path.exists(full_aux):
+                issues.append(f"[DOC MISSING] {aux_doc} not found")
+                continue
+            with open(full_aux, "r", encoding="utf-8") as f:
+                aux_content = f.read()
+            aux_stale = [s for s in FORBIDDEN_STALE_STRINGS if s in aux_content]
+            if aux_stale:
+                issues.append(f"[DOC DRIFT] {aux_doc} contains forbidden stale string(s): {aux_stale}")
+            else:
+                print(f"  [OK]   {aux_doc}: Clean (0 stale strings)")
 
         # 5. Exact-match verification of all AUTO:BEGIN / AUTO:END blocks
         _, auto_drifts = sync_markdown_files(write=False)

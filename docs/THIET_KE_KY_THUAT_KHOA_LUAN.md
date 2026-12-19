@@ -50,7 +50,7 @@ Quy trình ETL tại `src/pipeline/transform_silver.py` chuyển đổi dữ li�
 2. **Ép kiểu dữ liệu và xử lý ngắt dòng**: Ép `id` về `Int64`, các trường số thực (`budget`, `revenue`, `runtime`, `popularity`, `vote_average`, `rating`) về `float64`, và chuẩn hóa ngày phát hành `YYYY-MM-DD`. Loại bỏ ký tự ngắt dòng (`\r\n`, `\n`) trong chuỗi văn bản bằng Regex để tương thích an toàn với công cụ BI (Power BI Desktop).
 3. **Phẳng hóa cấu trúc JSON (JSON Flattening)**: Bóc tách an toàn các mảng JSON lồng nhau thành chuỗi phân cách dấu phẩy: `genres_clean`, `top_cast_clean` (tối đa 10 diễn viên chính), `director_clean`, `writers_producers_clean`, `keywords_clean`, `production_companies_clean`, `production_countries_clean`.
 4. **Làm sạch và gắn cờ nhãn bài đánh giá (`silver_reviews.parquet`)**: Silver lọc bỏ bài nhận xét có độ dài ký tự `<= 20` ký tự (bộ lọc `word_count >= 10` từ được thực hiện ở bước huấn luyện `src/models/train_sentiment.py`). Kết hợp đối chiếu tệp cờ `data/raw/reviews_rating_flags.csv`, các bài đánh giá thiếu điểm người dùng (`rating` rỗng/`NaN` hoặc `rating_is_null == True`) được gán `has_user_rating = False`, `rating = NaN`, `sentiment_label = "unlabeled"` (**1.074** bài); **13.544** bài có điểm thực được gán `positive` (`10.300`, ~`76,0%`) nếu `rating >= 6,0` và `negative` (`3.244`, ~`24,0%`) nếu `rating < 6,0`.
-5. **Ghi chú kiến trúc thực thi**: Module `src/pipeline/spark_session.py` được thiết kế như cấu hình mở rộng cho Apache Spark/Iceberg ở quy mô cụm phân tán (chưa tích hợp vào luồng chạy chính). Trong môi trường cục bộ, toàn bộ pipeline chạy bằng Pandas vector hóa kết hợp PyArrow nén Parquet Snappy.
+5. **Ghi chú kiến trúc thực thi (v2 — DuckDB + Delta Lake)**: Bên cạnh engine `pandas` dự phòng (`src/pipeline/transform_silver.py`), phiên bản v2 bổ sung engine SQL cục bộ **DuckDB 2.0.1 + Delta Lake (`deltalake` 1.7.0, không cần JVM)** tại `src/pipeline/transform_silver_duckdb.py` và `src/ingestion/delta_bronze.py` (chọn qua `python run_pipeline.py --engine duckdb|pandas`), đạt **100% parity** (`MD5 metadata_soup = e021bec75356abe06a0aa74b942d6448`), hỗ trợ ACID `MERGE` và Time Travel (xem `docs/delta_time_travel_demo.md`). Cấu hình PySpark/Iceberg thử nghiệm trước đây đã được lưu trữ sang `docs/future/spark_session.py` (không import trong luồng chính). Chi tiết đánh giá ngoại tuyến MovieLens và hạn chế hệ thống xem thêm tại `docs/movielens_license_and_eval.md` và `docs/LIMITATIONS.md`.
 
 ### 1.4. Tầng Đặc trưng và Tổng hợp (Gold Feature Store)
 
@@ -156,9 +156,9 @@ Quá trình kiểm toán và thực nghiệm trên toàn bộ 4 tầng đã ghi 
    - **1.128 phim** (`7,11%`) không có từ khóa (`keywords_clean` rỗng), làm giảm tín hiệu đặc trưng trong `metadata_soup`.
    - Hai bảng `links.csv` và `ratings.csv` ở tầng Bronze là dữ liệu giả lập tương thích lược đồ MovieLens, không được sử dụng ở tầng Silver/Gold.
 6. **Hạn chế gợi ý & vận hành thời gian thực**:
-   - Hệ thống chỉ gợi ý theo nội dung (Content-Based), chưa có cá nhân hóa theo lịch sử người dùng (Collaborative Filtering / Hybrid).
-   - Phim mới nạp qua Fast-Path được trả về với `"recommendable": false` và `/api/recommend/<id>` trả `HTTP 404` (`NOT_IN_MODEL_YET`), chưa tự động ghép thêm hàng vào ma trận TF-IDF và dựng lại `_tfidf_T` trong RAM.
-   - `src/pipeline/spark_session.py` là cấu hình mở rộng chưa tích hợp vào pipeline chạy chính.
+   - Phiên bản v2 đã bổ sung gợi ý cá nhân hóa lai theo hồ sơ vị người dùng (`/api/recommend/personal`, SQLite ẩn danh); tuy nhiên **chưa triển khai lọc cộng tác (Collaborative Filtering)** vì chưa có tập tương tác người dùng thật quy mô lớn.
+   - Phim mới nạp qua Fast-Path được trả về với `"recommendable": false` và `/api/recommend/<id>` trả `HTTP 404` (`NOT_IN_MODEL_YET`), và sẽ tự động tham gia mô hình ở lần chạy `src/pipeline/refresh_pipeline.py` tiếp theo kết hợp hot reload.
+   - `docs/future/spark_session.py` là cấu hình tham khảo cho cụm lớn, không import vào pipeline chạy chính (v2 dùng DuckDB + Delta Lake cục bộ).
    - Việc phân phối lại dữ liệu thô và poster chịu ràng buộc bởi điều khoản sử dụng API của TMDb (yêu cầu ghi nguồn và hạn chế tái phân phối dữ liệu thô công khai).
 
 ---
