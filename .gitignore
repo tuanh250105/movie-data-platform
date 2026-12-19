@@ -1,5 +1,6 @@
 # Environment variables
 .env
+!.env.example
 
 # Python cache & build
 __pycache__/
@@ -13,8 +14,15 @@ __pycache__/
 data/raw/*
 !data/raw/.gitkeep
 data/backup*/
+data/raw_backup_t1/
 data/silver/
 data/gold/
+data/external/
+data/user/
+models_backup_t3/
+models/versions/
+models/refresh_status.json
+backups/
 
 # Logs & OS files
 *.log

@@ -1,0 +1,65 @@
+{
+  "protocol": "Interleaved 5 fresh-subprocess runs per engine in same session on same host (15,871 movies + 14,618 reviews)",
+  "engines": {
+    "pandas": {
+      "runs": 5,
+      "values_sec": [
+        5.773,
+        9.762,
+        8.611,
+        6.495,
+        11.556
+      ],
+      "median_sec": 8.611,
+      "min_sec": 5.773,
+      "max_sec": 11.556
+    },
+    "duckdb_no_delta": {
+      "runs": 5,
+      "values_sec": [
+        9.206,
+        6.887,
+        11.068,
+        8.473,
+        11.023
+      ],
+      "median_sec": 9.206,
+      "min_sec": 6.887,
+      "max_sec": 11.068
+    },
+    "duckdb_with_delta": {
+      "runs": 5,
+      "values_sec": [
+        12.694,
+        7.699,
+        9.912,
+        14.345,
+        13.638
+      ],
+      "median_sec": 12.694,
+      "min_sec": 7.699,
+      "max_sec": 14.345
+    }
+  },
+  "pandas": {
+    "engine": "pandas",
+    "silver_sec": 8.611,
+    "metadata_soup_md5_sorted_id": "e021bec75356abe06a0aa74b942d6448",
+    "matches_phase0_md5": true
+  },
+  "duckdb_no_delta": {
+    "engine": "duckdb_no_delta",
+    "silver_sec": 9.206
+  },
+  "duckdb_delta": {
+    "engine": "duckdb",
+    "silver_sec": 12.694,
+    "metadata_soup_md5_sorted_id": "e021bec75356abe06a0aa74b942d6448",
+    "matches_phase0_md5": true
+  },
+  "time_travel_verified": {
+    "v0_rows": 2,
+    "v1_rows": 2,
+    "v2_rows": 3
+  }
+}

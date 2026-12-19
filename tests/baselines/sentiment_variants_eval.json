@@ -1,0 +1,1186 @@
+{
+  "sklearn_version": "1.9.1",
+  "random_state": 42,
+  "split_counts": {
+    "raw_rows": 14618,
+    "filtered_rows": 14524,
+    "train_full": 11619,
+    "test_full": 2905,
+    "train_clean": 10776,
+    "test_clean": 2704,
+    "unlabeled_train": 843,
+    "unlabeled_test": 201
+  },
+  "holdout_variants": {
+    "baseline": {
+      "dropped_samples_train": 0,
+      "dropped_samples_test": 0,
+      "full_test": {
+        "samples": 2905,
+        "accuracy": 0.8496,
+        "balanced_accuracy": 0.8029,
+        "macro_f1": 0.7906,
+        "weighted_f1": 0.8524,
+        "roc_auc": 0.8947,
+        "positive_class": {
+          "precision": 0.9172,
+          "recall": 0.8868,
+          "f1_score": 0.9017
+        },
+        "negative_class": {
+          "precision": 0.6439,
+          "recall": 0.7189,
+          "f1_score": 0.6794
+        },
+        "confusion_matrix": {
+          "true_negative": 463,
+          "false_positive": 181,
+          "false_negative": 256,
+          "true_positive": 2005
+        }
+      },
+      "clean_test": {
+        "samples": 2704,
+        "accuracy": 0.8558,
+        "balanced_accuracy": 0.8087,
+        "macro_f1": 0.8042,
+        "weighted_f1": 0.8568,
+        "roc_auc": 0.9007,
+        "positive_class": {
+          "precision": 0.9109,
+          "recall": 0.8985,
+          "f1_score": 0.9047
+        },
+        "negative_class": {
+          "precision": 0.689,
+          "recall": 0.7189,
+          "f1_score": 0.7036
+        },
+        "confusion_matrix": {
+          "true_negative": 463,
+          "false_positive": 181,
+          "false_negative": 209,
+          "true_positive": 1851
+        }
+      },
+      "negation_suite_20": {
+        "correct": 7,
+        "total": 20,
+        "accuracy": 0.35,
+        "mean_margin": 0.1789,
+        "wrong_ids": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          9,
+          10,
+          13,
+          14,
+          15,
+          17,
+          18
+        ],
+        "details": [
+          {
+            "id": 1,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.6627,
+            "neg_prob": 0.3373,
+            "margin": 0.1627,
+            "text": "This movie is not worth watching."
+          },
+          {
+            "id": 2,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.7604,
+            "neg_prob": 0.2396,
+            "margin": 0.2604,
+            "text": "The story was not interesting and the ending was not satisfying."
+          },
+          {
+            "id": 3,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.6948,
+            "neg_prob": 0.3052,
+            "margin": 0.1948,
+            "text": "I did not enjoy this film at all."
+          },
+          {
+            "id": 4,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.7729,
+            "neg_prob": 0.2271,
+            "margin": 0.2729,
+            "text": "The acting was not convincing and the dialogue did not feel natural."
+          },
+          {
+            "id": 5,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.7089,
+            "neg_prob": 0.2911,
+            "margin": 0.2089,
+            "text": "I cannot recommend this movie to anyone."
+          },
+          {
+            "id": 6,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3932,
+            "neg_prob": 0.6068,
+            "margin": 0.1068,
+            "text": "The comedy was not funny and the jokes never landed."
+          },
+          {
+            "id": 7,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5469,
+            "neg_prob": 0.4531,
+            "margin": 0.0469,
+            "text": "This sequel does not live up to the original."
+          },
+          {
+            "id": 8,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3826,
+            "neg_prob": 0.6174,
+            "margin": 0.1174,
+            "text": "The plot makes no sense and the characters are not likable."
+          },
+          {
+            "id": 9,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.9288,
+            "neg_prob": 0.0712,
+            "margin": 0.4288,
+            "text": "It was not an entertaining experience for me."
+          },
+          {
+            "id": 10,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.685,
+            "neg_prob": 0.315,
+            "margin": 0.185,
+            "text": "The soundtrack was not memorable and the visuals were not impressive."
+          },
+          {
+            "id": 11,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.6771,
+            "neg_prob": 0.3229,
+            "margin": 0.1771,
+            "text": "This movie never disappoints from beginning to end."
+          },
+          {
+            "id": 12,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.5102,
+            "neg_prob": 0.4898,
+            "margin": 0.0102,
+            "text": "The pacing does not drag for even a minute."
+          },
+          {
+            "id": 13,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.2952,
+            "neg_prob": 0.7048,
+            "margin": 0.2048,
+            "text": "There is not a single weak performance in the entire cast."
+          },
+          {
+            "id": 14,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.3619,
+            "neg_prob": 0.6381,
+            "margin": 0.1381,
+            "text": "The plot was not predictable and kept me hooked."
+          },
+          {
+            "id": 15,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.0694,
+            "neg_prob": 0.9306,
+            "margin": 0.4306,
+            "text": "This film is not a waste of time."
+          },
+          {
+            "id": 16,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.5357,
+            "neg_prob": 0.4643,
+            "margin": 0.0357,
+            "text": "I have no complaints about the direction or the acting."
+          },
+          {
+            "id": 17,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.4572,
+            "neg_prob": 0.5428,
+            "margin": 0.0428,
+            "text": "The runtime did not feel slow or tedious."
+          },
+          {
+            "id": 18,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.2062,
+            "neg_prob": 0.7938,
+            "margin": 0.2938,
+            "text": "Nothing about this movie felt forced or cheesy."
+          },
+          {
+            "id": 19,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.526,
+            "neg_prob": 0.474,
+            "margin": 0.026,
+            "text": "The thriller never loses tension throughout the story."
+          },
+          {
+            "id": 20,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.7341,
+            "neg_prob": 0.2659,
+            "margin": 0.2341,
+            "text": "The ending was not rushed and wrapped up the story cleanly."
+          }
+        ]
+      },
+      "sentiment_scenarios_7": {
+        "correct": 2,
+        "total": 7,
+        "accuracy": 0.2857,
+        "mean_margin": 0.3438,
+        "wrong_ids": [
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "details": [
+          {
+            "id": 1,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.8676,
+            "neg_prob": 0.1324,
+            "margin": 0.3676,
+            "text": "An absolute masterpiece with stunning visuals, incredible cinematography, and brilliant acting."
+          },
+          {
+            "id": 2,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.0026,
+            "neg_prob": 0.9974,
+            "margin": 0.4974,
+            "text": "Terrible acting, boring plot, bad pacing, and a complete waste of time."
+          },
+          {
+            "id": 3,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.54,
+            "neg_prob": 0.46,
+            "margin": 0.04,
+            "text": "The visuals were great, but the plot was predictable and characters felt empty."
+          },
+          {
+            "id": 4,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.6948,
+            "neg_prob": 0.3052,
+            "margin": 0.1948,
+            "text": "Truly an unforgettable experience, I could not stop looking at my watch every five minutes."
+          },
+          {
+            "id": 5,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.1465,
+            "neg_prob": 0.8535,
+            "margin": 0.3535,
+            "text": "Not at all what I expected, and far from being a disappointment."
+          },
+          {
+            "id": 6,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.9666,
+            "neg_prob": 0.0334,
+            "margin": 0.4666,
+            "text": "Not good at all, do not watch."
+          },
+          {
+            "id": 7,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.0132,
+            "neg_prob": 0.9868,
+            "margin": 0.4868,
+            "text": "Never boring, not a single dull moment!"
+          }
+        ]
+      }
+    },
+    "variant_a": {
+      "dropped_samples_train": 0,
+      "dropped_samples_test": 0,
+      "full_test": {
+        "samples": 2905,
+        "accuracy": 0.8482,
+        "balanced_accuracy": 0.8042,
+        "macro_f1": 0.7899,
+        "weighted_f1": 0.8515,
+        "roc_auc": 0.899,
+        "positive_class": {
+          "precision": 0.9186,
+          "recall": 0.8832,
+          "f1_score": 0.9006
+        },
+        "negative_class": {
+          "precision": 0.6389,
+          "recall": 0.7252,
+          "f1_score": 0.6793
+        },
+        "confusion_matrix": {
+          "true_negative": 467,
+          "false_positive": 177,
+          "false_negative": 264,
+          "true_positive": 1997
+        }
+      },
+      "clean_test": {
+        "samples": 2704,
+        "accuracy": 0.8543,
+        "balanced_accuracy": 0.8099,
+        "macro_f1": 0.8034,
+        "weighted_f1": 0.8558,
+        "roc_auc": 0.9051,
+        "positive_class": {
+          "precision": 0.9124,
+          "recall": 0.8947,
+          "f1_score": 0.9034
+        },
+        "negative_class": {
+          "precision": 0.6827,
+          "recall": 0.7252,
+          "f1_score": 0.7033
+        },
+        "confusion_matrix": {
+          "true_negative": 467,
+          "false_positive": 177,
+          "false_negative": 217,
+          "true_positive": 1843
+        }
+      },
+      "negation_suite_20": {
+        "correct": 7,
+        "total": 20,
+        "accuracy": 0.35,
+        "mean_margin": 0.1662,
+        "wrong_ids": [
+          2,
+          3,
+          5,
+          9,
+          10,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ],
+        "details": [
+          {
+            "id": 1,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3454,
+            "neg_prob": 0.6546,
+            "margin": 0.1546,
+            "text": "This movie is not worth watching."
+          },
+          {
+            "id": 2,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5529,
+            "neg_prob": 0.4471,
+            "margin": 0.0529,
+            "text": "The story was not interesting and the ending was not satisfying."
+          },
+          {
+            "id": 3,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5145,
+            "neg_prob": 0.4855,
+            "margin": 0.0145,
+            "text": "I did not enjoy this film at all."
+          },
+          {
+            "id": 4,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.4771,
+            "neg_prob": 0.5229,
+            "margin": 0.0229,
+            "text": "The acting was not convincing and the dialogue did not feel natural."
+          },
+          {
+            "id": 5,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.7183,
+            "neg_prob": 0.2817,
+            "margin": 0.2183,
+            "text": "I cannot recommend this movie to anyone."
+          },
+          {
+            "id": 6,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.2113,
+            "neg_prob": 0.7887,
+            "margin": 0.2887,
+            "text": "The comedy was not funny and the jokes never landed."
+          },
+          {
+            "id": 7,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3949,
+            "neg_prob": 0.6051,
+            "margin": 0.1051,
+            "text": "This sequel does not live up to the original."
+          },
+          {
+            "id": 8,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.2936,
+            "neg_prob": 0.7064,
+            "margin": 0.2064,
+            "text": "The plot makes no sense and the characters are not likable."
+          },
+          {
+            "id": 9,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.8607,
+            "neg_prob": 0.1393,
+            "margin": 0.3607,
+            "text": "It was not an entertaining experience for me."
+          },
+          {
+            "id": 10,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5354,
+            "neg_prob": 0.4646,
+            "margin": 0.0354,
+            "text": "The soundtrack was not memorable and the visuals were not impressive."
+          },
+          {
+            "id": 11,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.547,
+            "neg_prob": 0.453,
+            "margin": 0.047,
+            "text": "This movie never disappoints from beginning to end."
+          },
+          {
+            "id": 12,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.3821,
+            "neg_prob": 0.6179,
+            "margin": 0.1179,
+            "text": "The pacing does not drag for even a minute."
+          },
+          {
+            "id": 13,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.304,
+            "neg_prob": 0.696,
+            "margin": 0.196,
+            "text": "There is not a single weak performance in the entire cast."
+          },
+          {
+            "id": 14,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.3161,
+            "neg_prob": 0.6839,
+            "margin": 0.1839,
+            "text": "The plot was not predictable and kept me hooked."
+          },
+          {
+            "id": 15,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.0693,
+            "neg_prob": 0.9307,
+            "margin": 0.4307,
+            "text": "This film is not a waste of time."
+          },
+          {
+            "id": 16,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.4133,
+            "neg_prob": 0.5867,
+            "margin": 0.0867,
+            "text": "I have no complaints about the direction or the acting."
+          },
+          {
+            "id": 17,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.2547,
+            "neg_prob": 0.7453,
+            "margin": 0.2453,
+            "text": "The runtime did not feel slow or tedious."
+          },
+          {
+            "id": 18,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.122,
+            "neg_prob": 0.878,
+            "margin": 0.378,
+            "text": "Nothing about this movie felt forced or cheesy."
+          },
+          {
+            "id": 19,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.4751,
+            "neg_prob": 0.5249,
+            "margin": 0.0249,
+            "text": "The thriller never loses tension throughout the story."
+          },
+          {
+            "id": 20,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.6535,
+            "neg_prob": 0.3465,
+            "margin": 0.1535,
+            "text": "The ending was not rushed and wrapped up the story cleanly."
+          }
+        ]
+      },
+      "sentiment_scenarios_7": {
+        "correct": 3,
+        "total": 7,
+        "accuracy": 0.4286,
+        "mean_margin": 0.2935,
+        "wrong_ids": [
+          3,
+          4,
+          5,
+          7
+        ],
+        "details": [
+          {
+            "id": 1,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.8683,
+            "neg_prob": 0.1317,
+            "margin": 0.3683,
+            "text": "An absolute masterpiece with stunning visuals, incredible cinematography, and brilliant acting."
+          },
+          {
+            "id": 2,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.003,
+            "neg_prob": 0.997,
+            "margin": 0.497,
+            "text": "Terrible acting, boring plot, bad pacing, and a complete waste of time."
+          },
+          {
+            "id": 3,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5559,
+            "neg_prob": 0.4441,
+            "margin": 0.0559,
+            "text": "The visuals were great, but the plot was predictable and characters felt empty."
+          },
+          {
+            "id": 4,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.6447,
+            "neg_prob": 0.3553,
+            "margin": 0.1447,
+            "text": "Truly an unforgettable experience, I could not stop looking at my watch every five minutes."
+          },
+          {
+            "id": 5,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.1807,
+            "neg_prob": 0.8193,
+            "margin": 0.3193,
+            "text": "Not at all what I expected, and far from being a disappointment."
+          },
+          {
+            "id": 6,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3023,
+            "neg_prob": 0.6977,
+            "margin": 0.1977,
+            "text": "Not good at all, do not watch."
+          },
+          {
+            "id": 7,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.0285,
+            "neg_prob": 0.9715,
+            "margin": 0.4715,
+            "text": "Never boring, not a single dull moment!"
+          }
+        ]
+      }
+    },
+    "variant_b": {
+      "dropped_samples_train": 843,
+      "dropped_samples_test": 201,
+      "full_test": {
+        "samples": 2905,
+        "accuracy": 0.8461,
+        "balanced_accuracy": 0.8056,
+        "macro_f1": 0.7887,
+        "weighted_f1": 0.85,
+        "roc_auc": 0.8982,
+        "positive_class": {
+          "precision": 0.9203,
+          "recall": 0.8784,
+          "f1_score": 0.8988
+        },
+        "negative_class": {
+          "precision": 0.6319,
+          "recall": 0.7329,
+          "f1_score": 0.6786
+        },
+        "confusion_matrix": {
+          "true_negative": 472,
+          "false_positive": 172,
+          "false_negative": 275,
+          "true_positive": 1986
+        }
+      },
+      "clean_test": {
+        "samples": 2704,
+        "accuracy": 0.8539,
+        "balanced_accuracy": 0.8123,
+        "macro_f1": 0.804,
+        "weighted_f1": 0.8558,
+        "roc_auc": 0.9061,
+        "positive_class": {
+          "precision": 0.9144,
+          "recall": 0.8917,
+          "f1_score": 0.9029
+        },
+        "negative_class": {
+          "precision": 0.6791,
+          "recall": 0.7329,
+          "f1_score": 0.705
+        },
+        "confusion_matrix": {
+          "true_negative": 472,
+          "false_positive": 172,
+          "false_negative": 223,
+          "true_positive": 1837
+        }
+      },
+      "negation_suite_20": {
+        "correct": 7,
+        "total": 20,
+        "accuracy": 0.35,
+        "mean_margin": 0.1752,
+        "wrong_ids": [
+          2,
+          3,
+          5,
+          9,
+          10,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ],
+        "details": [
+          {
+            "id": 1,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3453,
+            "neg_prob": 0.6547,
+            "margin": 0.1547,
+            "text": "This movie is not worth watching."
+          },
+          {
+            "id": 2,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5669,
+            "neg_prob": 0.4331,
+            "margin": 0.0669,
+            "text": "The story was not interesting and the ending was not satisfying."
+          },
+          {
+            "id": 3,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5189,
+            "neg_prob": 0.4811,
+            "margin": 0.0189,
+            "text": "I did not enjoy this film at all."
+          },
+          {
+            "id": 4,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.4823,
+            "neg_prob": 0.5177,
+            "margin": 0.0177,
+            "text": "The acting was not convincing and the dialogue did not feel natural."
+          },
+          {
+            "id": 5,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.6762,
+            "neg_prob": 0.3238,
+            "margin": 0.1762,
+            "text": "I cannot recommend this movie to anyone."
+          },
+          {
+            "id": 6,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.1965,
+            "neg_prob": 0.8035,
+            "margin": 0.3035,
+            "text": "The comedy was not funny and the jokes never landed."
+          },
+          {
+            "id": 7,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3292,
+            "neg_prob": 0.6708,
+            "margin": 0.1708,
+            "text": "This sequel does not live up to the original."
+          },
+          {
+            "id": 8,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.2767,
+            "neg_prob": 0.7233,
+            "margin": 0.2233,
+            "text": "The plot makes no sense and the characters are not likable."
+          },
+          {
+            "id": 9,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.8559,
+            "neg_prob": 0.1441,
+            "margin": 0.3559,
+            "text": "It was not an entertaining experience for me."
+          },
+          {
+            "id": 10,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5374,
+            "neg_prob": 0.4626,
+            "margin": 0.0374,
+            "text": "The soundtrack was not memorable and the visuals were not impressive."
+          },
+          {
+            "id": 11,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.5133,
+            "neg_prob": 0.4867,
+            "margin": 0.0133,
+            "text": "This movie never disappoints from beginning to end."
+          },
+          {
+            "id": 12,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.2976,
+            "neg_prob": 0.7024,
+            "margin": 0.2024,
+            "text": "The pacing does not drag for even a minute."
+          },
+          {
+            "id": 13,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.2985,
+            "neg_prob": 0.7015,
+            "margin": 0.2015,
+            "text": "There is not a single weak performance in the entire cast."
+          },
+          {
+            "id": 14,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.3162,
+            "neg_prob": 0.6838,
+            "margin": 0.1838,
+            "text": "The plot was not predictable and kept me hooked."
+          },
+          {
+            "id": 15,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.0737,
+            "neg_prob": 0.9263,
+            "margin": 0.4263,
+            "text": "This film is not a waste of time."
+          },
+          {
+            "id": 16,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.3916,
+            "neg_prob": 0.6084,
+            "margin": 0.1084,
+            "text": "I have no complaints about the direction or the acting."
+          },
+          {
+            "id": 17,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.2566,
+            "neg_prob": 0.7434,
+            "margin": 0.2434,
+            "text": "The runtime did not feel slow or tedious."
+          },
+          {
+            "id": 18,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.102,
+            "neg_prob": 0.898,
+            "margin": 0.398,
+            "text": "Nothing about this movie felt forced or cheesy."
+          },
+          {
+            "id": 19,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.4546,
+            "neg_prob": 0.5454,
+            "margin": 0.0454,
+            "text": "The thriller never loses tension throughout the story."
+          },
+          {
+            "id": 20,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.6556,
+            "neg_prob": 0.3444,
+            "margin": 0.1556,
+            "text": "The ending was not rushed and wrapped up the story cleanly."
+          }
+        ]
+      },
+      "sentiment_scenarios_7": {
+        "correct": 3,
+        "total": 7,
+        "accuracy": 0.4286,
+        "mean_margin": 0.2877,
+        "wrong_ids": [
+          3,
+          4,
+          5,
+          7
+        ],
+        "details": [
+          {
+            "id": 1,
+            "expected": "positive",
+            "predicted": "positive",
+            "correct": true,
+            "pos_prob": 0.8512,
+            "neg_prob": 0.1488,
+            "margin": 0.3512,
+            "text": "An absolute masterpiece with stunning visuals, incredible cinematography, and brilliant acting."
+          },
+          {
+            "id": 2,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.0031,
+            "neg_prob": 0.9969,
+            "margin": 0.4969,
+            "text": "Terrible acting, boring plot, bad pacing, and a complete waste of time."
+          },
+          {
+            "id": 3,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.5433,
+            "neg_prob": 0.4567,
+            "margin": 0.0433,
+            "text": "The visuals were great, but the plot was predictable and characters felt empty."
+          },
+          {
+            "id": 4,
+            "expected": "negative",
+            "predicted": "positive",
+            "correct": false,
+            "pos_prob": 0.6383,
+            "neg_prob": 0.3617,
+            "margin": 0.1383,
+            "text": "Truly an unforgettable experience, I could not stop looking at my watch every five minutes."
+          },
+          {
+            "id": 5,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.1817,
+            "neg_prob": 0.8183,
+            "margin": 0.3183,
+            "text": "Not at all what I expected, and far from being a disappointment."
+          },
+          {
+            "id": 6,
+            "expected": "negative",
+            "predicted": "negative",
+            "correct": true,
+            "pos_prob": 0.3115,
+            "neg_prob": 0.6885,
+            "margin": 0.1885,
+            "text": "Not good at all, do not watch."
+          },
+          {
+            "id": 7,
+            "expected": "positive",
+            "predicted": "negative",
+            "correct": false,
+            "pos_prob": 0.0229,
+            "neg_prob": 0.9771,
+            "margin": 0.4771,
+            "text": "Never boring, not a single dull moment!"
+          }
+        ]
+      }
+    }
+  },
+  "cv_5x3": {
+    "baseline_full": {
+      "macro_f1": {
+        "mean": 0.7898,
+        "std": 0.0081
+      },
+      "balanced_accuracy": {
+        "mean": 0.8077,
+        "std": 0.0069
+      },
+      "roc_auc": {
+        "mean": 0.8995,
+        "std": 0.004
+      },
+      "negative_f1": {
+        "mean": 0.6807,
+        "std": 0.0114
+      }
+    },
+    "baseline_clean": {
+      "macro_f1": {
+        "mean": 0.8001,
+        "std": 0.0085
+      },
+      "balanced_accuracy": {
+        "mean": 0.8112,
+        "std": 0.0075
+      },
+      "roc_auc": {
+        "mean": 0.9039,
+        "std": 0.0046
+      },
+      "negative_f1": {
+        "mean": 0.7008,
+        "std": 0.0121
+      }
+    },
+    "variant_a_full": {
+      "macro_f1": {
+        "mean": 0.7923,
+        "std": 0.0065
+      },
+      "balanced_accuracy": {
+        "mean": 0.8108,
+        "std": 0.0062
+      },
+      "roc_auc": {
+        "mean": 0.9024,
+        "std": 0.0037
+      },
+      "negative_f1": {
+        "mean": 0.6846,
+        "std": 0.0095
+      }
+    },
+    "variant_a_clean": {
+      "macro_f1": {
+        "mean": 0.8035,
+        "std": 0.0074
+      },
+      "balanced_accuracy": {
+        "mean": 0.8148,
+        "std": 0.0069
+      },
+      "roc_auc": {
+        "mean": 0.907,
+        "std": 0.0041
+      },
+      "negative_f1": {
+        "mean": 0.7059,
+        "std": 0.0107
+      }
+    },
+    "variant_b_clean": {
+      "macro_f1": {
+        "mean": 0.8042,
+        "std": 0.008
+      },
+      "balanced_accuracy": {
+        "mean": 0.8182,
+        "std": 0.0075
+      },
+      "roc_auc": {
+        "mean": 0.9086,
+        "std": 0.0042
+      },
+      "negative_f1": {
+        "mean": 0.7081,
+        "std": 0.0116
+      }
+    }
+  }
+}

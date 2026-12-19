@@ -1,0 +1,125 @@
+{
+  "description": "20 simple negation test cases (10 negative, 10 positive) with no sarcasm, no double negation, and no overlap with tests/sentiment_scenarios.json.",
+  "scenarios": [
+    {
+      "id": 1,
+      "category": "simple_negation_negative",
+      "text": "This movie is not worth watching.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 2,
+      "category": "simple_negation_negative",
+      "text": "The story was not interesting and the ending was not satisfying.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 3,
+      "category": "simple_negation_negative",
+      "text": "I did not enjoy this film at all.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 4,
+      "category": "simple_negation_negative",
+      "text": "The acting was not convincing and the dialogue did not feel natural.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 5,
+      "category": "simple_negation_negative",
+      "text": "I cannot recommend this movie to anyone.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 6,
+      "category": "simple_negation_negative",
+      "text": "The comedy was not funny and the jokes never landed.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 7,
+      "category": "simple_negation_negative",
+      "text": "This sequel does not live up to the original.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 8,
+      "category": "simple_negation_negative",
+      "text": "The plot makes no sense and the characters are not likable.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 9,
+      "category": "simple_negation_negative",
+      "text": "It was not an entertaining experience for me.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 10,
+      "category": "simple_negation_negative",
+      "text": "The soundtrack was not memorable and the visuals were not impressive.",
+      "expected_label": "negative"
+    },
+    {
+      "id": 11,
+      "category": "simple_negation_positive",
+      "text": "This movie never disappoints from beginning to end.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 12,
+      "category": "simple_negation_positive",
+      "text": "The pacing does not drag for even a minute.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 13,
+      "category": "simple_negation_positive",
+      "text": "There is not a single weak performance in the entire cast.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 14,
+      "category": "simple_negation_positive",
+      "text": "The plot was not predictable and kept me hooked.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 15,
+      "category": "simple_negation_positive",
+      "text": "This film is not a waste of time.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 16,
+      "category": "simple_negation_positive",
+      "text": "I have no complaints about the direction or the acting.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 17,
+      "category": "simple_negation_positive",
+      "text": "The runtime did not feel slow or tedious.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 18,
+      "category": "simple_negation_positive",
+      "text": "Nothing about this movie felt forced or cheesy.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 19,
+      "category": "simple_negation_positive",
+      "text": "The thriller never loses tension throughout the story.",
+      "expected_label": "positive"
+    },
+    {
+      "id": 20,
+      "category": "simple_negation_positive",
+      "text": "The ending was not rushed and wrapped up the story cleanly.",
+      "expected_label": "positive"
+    }
+  ]
+}

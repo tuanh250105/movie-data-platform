@@ -10,10 +10,25 @@ import re
 import pandas as pd
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SILVER_DIR = os.path.join(PROJECT_ROOT, "data", "silver")
-GOLD_DIR = os.path.join(PROJECT_ROOT, "data", "gold")
+SILVER_DIR = os.getenv("SILVER_DIR", os.path.join(PROJECT_ROOT, "data", "silver"))
+GOLD_DIR = os.getenv("GOLD_DIR", os.path.join(PROJECT_ROOT, "data", "gold"))
 
 os.makedirs(GOLD_DIR, exist_ok=True)
+
+
+def atomic_write_parquet(df: pd.DataFrame, path: str, **kwargs) -> None:
+    """Atomically writes a DataFrame to Parquet via a .tmp file and os.replace."""
+    tmp_path = f"{path}.tmp"
+    df.to_parquet(tmp_path, index=False, **kwargs)
+    os.replace(tmp_path, path)
+
+
+def atomic_write_csv(df: pd.DataFrame, path: str) -> None:
+    """Atomically writes a DataFrame to CSV via a .tmp file and os.replace."""
+    tmp_path = f"{path}.tmp"
+    df.to_csv(tmp_path, index=False)
+    os.replace(tmp_path, path)
+
 
 def clean_text_field(val: str) -> str:
     """Cleans text by stripping whitespace, removing excess spaces, and lowercasing."""
@@ -23,8 +38,10 @@ def clean_text_field(val: str) -> str:
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
+
 def build_gold_features():
     print("Starting Gold Layer Feature Store Generation...\n", flush=True)
+    os.makedirs(GOLD_DIR, exist_ok=True)
 
     movies_path = os.path.join(SILVER_DIR, "silver_movies.parquet")
     credits_path = os.path.join(SILVER_DIR, "silver_credits.parquet")
@@ -51,7 +68,7 @@ def build_gold_features():
     ]].copy()
 
     df_gold = df_gold.merge(
-        df_credits[["id", "top_cast_clean", "director_clean", "writers_producers_clean", "all_crew_clean"]],
+        df_credits[["id", "top_cast_clean", "director_clean", "writers_producers_clean"]],
         on="id",
         how="left"
     )
@@ -61,6 +78,47 @@ def build_gold_features():
         on="id",
         how="left"
     )
+
+    # Post-merge invariant checks (row count & unique IDs)
+    if len(df_gold) != len(df_movies):
+        raise ValueError(
+            f"Row count changed after merge: expected {len(df_movies)}, got {len(df_gold)} (duplicate IDs in right tables?)"
+        )
+    if not df_gold["id"].is_unique:
+        raise ValueError("Duplicate movie IDs detected in df_gold after merge!")
+
+    # Audit missing join records & empty feature richness BEFORE fillna("")
+    missing_credits_rows = int((~df_movies["id"].isin(df_credits["id"])).sum())
+    missing_keywords_rows = int((~df_movies["id"].isin(df_keywords["id"])).sum())
+
+    empty_cast_mask = df_gold["top_cast_clean"].fillna("").astype(str).str.strip() == ""
+    empty_director_mask = df_gold["director_clean"].fillna("").astype(str).str.strip() == ""
+    empty_credits_content = int((empty_cast_mask & empty_director_mask).sum())
+    empty_keywords_content = int((df_gold["keywords_clean"].fillna("").astype(str).str.strip() == "").sum())
+
+    print(
+        f"[Gold Merge Audit] Unmatched join rows -> missing_credits: {missing_credits_rows} | "
+        f"missing_keywords: {missing_keywords_rows}",
+        flush=True,
+    )
+    print(
+        f"[Gold Content Audit] Sparse content -> empty cast & director: {empty_credits_content} | "
+        f"empty keywords_clean: {empty_keywords_content}",
+        flush=True,
+    )
+    if (
+        missing_credits_rows > 0
+        or missing_keywords_rows > 0
+        or empty_credits_content > 0
+        or empty_keywords_content > 0
+    ):
+        print(
+            f"[WARNING] Metadata soup richness notice: {missing_credits_rows} movie(s) missing credits row, "
+            f"{missing_keywords_rows} movie(s) missing keywords row, "
+            f"{empty_credits_content} movie(s) with empty cast+director, "
+            f"{empty_keywords_content} movie(s) with empty keywords.",
+            flush=True,
+        )
 
     # Fill NA strings
     text_cols = [
@@ -96,12 +154,12 @@ def build_gold_features():
 
     df_gold["metadata_soup"] = df_gold.apply(construct_soup, axis=1)
 
-    # Save to Parquet and CSV
+    # Atomic Save to Parquet and CSV
     out_parquet = os.path.join(GOLD_DIR, "gold_movies_features.parquet")
     out_csv = os.path.join(GOLD_DIR, "gold_movies_features.csv")
 
-    df_gold.to_parquet(out_parquet, index=False, compression="snappy")
-    df_gold.to_csv(out_csv, index=False)
+    atomic_write_parquet(df_gold, out_parquet, compression="snappy")
+    atomic_write_csv(df_gold, out_csv)
 
     size_parquet_kb = round(os.path.getsize(out_parquet) / 1024, 2)
     size_csv_kb = round(os.path.getsize(out_csv) / 1024, 2)
@@ -116,6 +174,7 @@ def build_gold_features():
     print(f"\nSample Movie: {sample['title']} ({sample['release_year']})")
     print(f"Metadata Soup snippet: {sample['metadata_soup'][:150]}...")
     return df_gold
+
 
 if __name__ == "__main__":
     build_gold_features()

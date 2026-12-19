@@ -1,0 +1,17 @@
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.git
+.gitignore
+.env
+.venv
+data/
+models_backup_t3/
+tests/
+docs/
+.agents/
+*.md
+AGENTS.md
+*.csv

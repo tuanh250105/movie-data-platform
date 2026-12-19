@@ -1,0 +1,166 @@
+{
+  "phase": "phase_0",
+  "base_tag": "v1.0-thesis",
+  "row_counts": {
+    "bronze": {
+      "movies_metadata": 15871,
+      "credits": 15871,
+      "keywords": 15871,
+      "links": 15871,
+      "ratings": 15871,
+      "reviews": 14618
+    },
+    "silver": {
+      "silver_movies": 15871,
+      "silver_credits": 15871,
+      "silver_keywords": 15871,
+      "silver_reviews": 14618
+    },
+    "gold": {
+      "row_count": 15871,
+      "col_count": 20
+    }
+  },
+  "metadata_soup_md5": {
+    "newline_join_file_order": "ade7114fe565f63671e9d43fd853e728",
+    "concat_file_order": "8ca0232fcaac864f381ef889a795a4a0",
+    "newline_join_sorted_id": "e021bec75356abe06a0aa74b942d6448"
+  },
+  "recommend_155_top10": [
+    {
+      "rank": 1,
+      "movieId": 49026,
+      "title": "The Dark Knight Rises",
+      "similarity_score": 0.3828,
+      "final_score": 0.4138
+    },
+    {
+      "rank": 2,
+      "movieId": 272,
+      "title": "Batman Begins",
+      "similarity_score": 0.352,
+      "final_score": 0.3835
+    },
+    {
+      "rank": 3,
+      "movieId": 414906,
+      "title": "The Batman",
+      "similarity_score": 0.2891,
+      "final_score": 0.3277
+    },
+    {
+      "rank": 4,
+      "movieId": 268,
+      "title": "Batman",
+      "similarity_score": 0.2756,
+      "final_score": 0.3088
+    },
+    {
+      "rank": 5,
+      "movieId": 40662,
+      "title": "Batman: Under the Red Hood",
+      "similarity_score": 0.2484,
+      "final_score": 0.2867
+    },
+    {
+      "rank": 6,
+      "movieId": 2098,
+      "title": "Batman: The Animated Series",
+      "similarity_score": 0.2225,
+      "final_score": 0.2819
+    },
+    {
+      "rank": 7,
+      "movieId": 364,
+      "title": "Batman Returns",
+      "similarity_score": 0.2304,
+      "final_score": 0.2659
+    },
+    {
+      "rank": 8,
+      "movieId": 14919,
+      "title": "Batman: Mask of the Phantasm",
+      "similarity_score": 0.2243,
+      "final_score": 0.263
+    },
+    {
+      "rank": 9,
+      "movieId": 22803,
+      "title": "Law Abiding Citizen",
+      "similarity_score": 0.2102,
+      "final_score": 0.2518
+    },
+    {
+      "rank": 10,
+      "movieId": 736073,
+      "title": "Batman: The Long Halloween, Part One",
+      "similarity_score": 0.2054,
+      "final_score": 0.2455
+    }
+  ],
+  "sentiment_metrics": {
+    "variant_name": "variant_b",
+    "train_samples": 10776,
+    "clean_test": {
+      "samples": 2704,
+      "accuracy": 0.8539,
+      "balanced_accuracy": 0.8123,
+      "macro_f1": 0.804,
+      "roc_auc": 0.9061,
+      "negative_f1": 0.705
+    },
+    "full_test": {
+      "samples": 2905,
+      "accuracy": 0.8461,
+      "balanced_accuracy": 0.8056,
+      "macro_f1": 0.7887,
+      "roc_auc": 0.8982
+    }
+  },
+  "latency": {
+    "in_container_http_100": {
+      "calls": 100,
+      "warmup": 5,
+      "recommend_internal_median_ms": 1.625,
+      "recommend_internal_p95_ms": 1.96,
+      "recommend_http_median_ms": 8.874,
+      "recommend_http_p95_ms": 12.145,
+      "search_http_median_ms": 12.302,
+      "search_http_p95_ms": 18.626,
+      "sentiment_http_median_ms": 5.728,
+      "sentiment_http_p95_ms": 7.358
+    },
+    "test_client_recommend_50_median_ms": 8.02,
+    "test_client_recommend_50_p95_ms": 10.487
+  },
+  "wheel_checks_py314": {
+    "linux_python_3_14_slim": {
+      "duckdb": {
+        "exit": 0,
+        "wheel": "duckdb-2.0.1-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+      },
+      "deltalake": {
+        "exit": 0,
+        "wheel": "deltalake-1.7.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+      },
+      "pyiceberg": {
+        "exit": 0,
+        "wheel": "pyiceberg-0.12.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+      }
+    },
+    "windows_python_3_14": {
+      "duckdb": {
+        "exit": 0,
+        "wheel": "duckdb-2.0.1-cp312-abi3-win_amd64.whl"
+      },
+      "deltalake": {
+        "exit": 0,
+        "wheel": "deltalake-1.7.0-cp311-abi3-win_amd64.whl"
+      },
+      "pyiceberg": {
+        "exit": 0,
+        "wheel": "pyiceberg-0.12.0-cp314-cp314-win_amd64.whl"
+      }
+    }
+  }
+}

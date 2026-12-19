@@ -1,56 +1,119 @@
 """
 On-Demand Dynamic Data Ingestion Module.
 Allows Flask Web UI to dynamically fetch and cache any movie
-searched by the user on the fly (Fast-Path Serving).
+searched by the user on the fly (Fast-Path Serving + Slow-Path Bronze Append).
 """
 
 import os
 import csv
-import json
-import pandas as pd
-from typing import Dict, Optional
-from tmdb_client import get_tmdb
+import threading
+from typing import Dict, Optional, Set
+
+try:
+    from .tmdb_client import get_tmdb, sanitize_log_message
+    from .bronze_schema import COLUMNS, build_bronze_rows
+    from .delta_bronze import merge_bronze_rows_to_delta
+except ImportError:
+    from tmdb_client import get_tmdb, sanitize_log_message
+    from bronze_schema import COLUMNS, build_bronze_rows
+    try:
+        from delta_bronze import merge_bronze_rows_to_delta
+    except ImportError:
+        merge_bronze_rows_to_delta = None
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RAW_DATA_DIR = os.path.join(PROJECT_ROOT, "data", "raw")
-os.makedirs(RAW_DATA_DIR, exist_ok=True)
+PIPELINE_SRC = os.path.join(PROJECT_ROOT, "src", "pipeline")
+import sys as _sys
+if PIPELINE_SRC not in _sys.path:
+    _sys.path.insert(0, PIPELINE_SRC)
+from pipeline_lock import PipelineLockBusyError, acquire_pipeline_lock, default_lock_path
 
+RAW_DATA_DIR = os.getenv("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
 MOVIES_CSV = os.path.join(RAW_DATA_DIR, "movies_metadata.csv")
-REVIEWS_CSV = os.path.join(RAW_DATA_DIR, "reviews.csv")
 
-def append_dict_to_csv(filepath: str, data_dict: Dict):
-    """Appends a single dictionary record to a CSV file with schema validation."""
-    file_exists = os.path.exists(filepath)
-    fieldnames = list(data_dict.keys())
+# Fast-Path network bounds (keep serving requests responsive)
+FAST_PATH_TIMEOUT_SECONDS = 5.0
+FAST_PATH_RETRIES = 1
+
+_lock = threading.Lock()
+_known_ids: Set[str] = set()
+
+
+def is_bronze_mounted() -> bool:
+    """
+    Returns True if the Bronze storage directory is present and contains an
+    existing non-empty movies_metadata.csv (prevents writing orphan 1-row CSVs
+    inside containers without ./data/raw mounted).
+    """
+    return os.path.isfile(MOVIES_CSV) and os.path.getsize(MOVIES_CSV) > 0
+
+
+def _init_known_ids():
+    global _known_ids
+    if os.path.exists(MOVIES_CSV):
+        try:
+            with open(MOVIES_CSV, "r", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                _known_ids = {str(row["id"]) for row in reader if row.get("id")}
+        except Exception as e:
+            print(f"[On-Demand] Warning: Could not preload existing IDs: {e}")
+            _known_ids = set()
+
+
+_init_known_ids()
+
+
+def append_dict_to_csv(filepath: str, data_dict: Dict, table_name: str):
+    """Appends a single dictionary record to a CSV file with strict schema validation."""
+    os.makedirs(os.path.dirname(filepath), exist_ok=True)
+    expected_header = COLUMNS[table_name]
+    file_exists = os.path.exists(filepath) and os.path.getsize(filepath) > 0
 
     if file_exists:
         with open(filepath, "r", encoding="utf-8") as f:
-            existing_header = [h.strip() for h in f.readline().strip().split(",") if h.strip()]
-        if existing_header != fieldnames:
+            reader = csv.reader(f)
+            existing_header = next(reader, None)
+            if existing_header:
+                existing_header = [h.strip() for h in existing_header if h.strip()]
+        if existing_header and existing_header != expected_header:
             raise ValueError(
                 f"Schema mismatch in {os.path.basename(filepath)}: "
-                f"existing={existing_header} vs new={fieldnames}. "
-                f"Xóa hoặc backup file cũ trước khi đổi schema."
+                f"existing={existing_header} vs expected={expected_header}."
             )
 
     with open(filepath, "a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=expected_header)
         if not file_exists:
             writer.writeheader()
         writer.writerow(data_dict)
 
-def fetch_and_cache_movie_on_demand(query: str) -> Optional[Dict]:
+
+def fetch_and_cache_movie_on_demand(
+    query: str,
+    timeout: float = FAST_PATH_TIMEOUT_SECONDS,
+    retries: int = FAST_PATH_RETRIES,
+) -> Optional[Dict]:
     """
     Dynamically searches TMDb for a query string, fetches its metadata and reviews,
-    appends it to raw Bronze layer storage, and returns details for Fast-Path serving.
+    appends it to raw Bronze layer storage (all 6 tables), and returns details for Fast-Path serving.
     """
     print(f"[On-Demand Ingestion] Searching TMDb for: '{query}'...")
-    
-    search_res = get_tmdb("/search/movie", params={"query": query, "page": 1})
+
+    search_res = get_tmdb(
+        "/search/movie",
+        params={"query": query, "page": 1},
+        retries=retries,
+        timeout=timeout,
+    )
     results = search_res.get("results", [])
-    
+
     if not results:
-        search_tv = get_tmdb("/search/tv", params={"query": query, "page": 1})
+        search_tv = get_tmdb(
+            "/search/tv",
+            params={"query": query, "page": 1},
+            retries=retries,
+            timeout=timeout,
+        )
         results = search_tv.get("results", [])
         media_type = "tv"
     else:
@@ -61,60 +124,90 @@ def fetch_and_cache_movie_on_demand(query: str) -> Optional[Dict]:
         return None
 
     top_item = results[0]
-    movie_id = top_item["id"]
+    movie_id = str(top_item["id"])
+
+    # Fast-Path check: Return immediately without disk writes if ID already known in Bronze
+    if movie_id in _known_ids:
+        print(
+            f"[On-Demand] Movie ID {movie_id} ('{top_item.get('title') or top_item.get('name')}') "
+            "already exists in Bronze. Returning cached record."
+        )
+        endpoint = f"/{media_type}/{movie_id}"
+        details = get_tmdb(
+            endpoint,
+            params={"append_to_response": "credits,keywords,reviews"},
+            retries=retries,
+            timeout=timeout,
+        )
+        if details:
+            rows = build_bronze_rows(details, media_type=media_type)
+            return rows["movies_metadata"][0]
+        return top_item
 
     endpoint = f"/{media_type}/{movie_id}"
-    details = get_tmdb(endpoint, params={"append_to_response": "credits,keywords,reviews"})
+    details = get_tmdb(
+        endpoint,
+        params={"append_to_response": "credits,keywords,reviews"},
+        retries=retries,
+        timeout=timeout,
+    )
+    if not details:
+        print(f"[On-Demand] Failed to fetch details for {media_type} ID: {movie_id}")
+        return None
 
-    poster_path = details.get("poster_path") or ""
-    runtime = details.get("runtime") if media_type == "movie" else (details.get("episode_run_time") or [45])[0]
+    rows_dict = build_bronze_rows(details, media_type=media_type)
+    movie_record = rows_dict["movies_metadata"][0]
 
-    movie_record = {
-        "id": str(movie_id),
-        "title": details.get("title") or details.get("name") or "",
-        "original_title": details.get("original_title") or details.get("original_name") or "",
-        "overview": details.get("overview", ""),
-        "genres": json.dumps(details.get("genres", []), ensure_ascii=False),
-        "budget": str(details.get("budget", 0)),
-        "revenue": str(details.get("revenue", 0)),
-        "release_date": details.get("release_date") or details.get("first_air_date") or "",
-        "runtime": str(runtime or 0),
-        "popularity": str(details.get("popularity", 0.0)),
-        "vote_average": str(details.get("vote_average", 0.0)),
-        "vote_count": str(details.get("vote_count", 0)),
-        "poster_path": poster_path,
-        "imdb_id": details.get("imdb_id") or f"tt{movie_id}",
-        "original_language": details.get("original_language", "en"),
-        "status": details.get("status", "Released"),
-        "tagline": details.get("tagline", ""),
-        "media_type": media_type,
-        "production_companies": json.dumps(details.get("production_companies", []), ensure_ascii=False),
-        "production_countries": json.dumps(details.get("production_countries", []), ensure_ascii=False),
-        "spoken_languages": json.dumps(details.get("spoken_languages", []), ensure_ascii=False)
-    }
+    # Thread-safe + cross-process file-locked write across all 6 tables
+    with _lock, acquire_pipeline_lock(default_lock_path(RAW_DATA_DIR), owner="fast_path"):
+        if movie_id in _known_ids:
+            print(f"[On-Demand] Movie ID {movie_id} was already ingested by concurrent thread.")
+            return movie_record
 
-    append_dict_to_csv(MOVIES_CSV, movie_record)
-    print(f"[On-Demand] Ingested and cached '{movie_record['title']}' to Bronze Layer.")
+        table_files = [
+            ("movies_metadata", os.path.join(RAW_DATA_DIR, "movies_metadata.csv"), rows_dict["movies_metadata"]),
+            ("credits", os.path.join(RAW_DATA_DIR, "credits.csv"), rows_dict["credits"]),
+            ("keywords", os.path.join(RAW_DATA_DIR, "keywords.csv"), rows_dict["keywords"]),
+            ("links", os.path.join(RAW_DATA_DIR, "links.csv"), rows_dict["links"]),
+            ("ratings", os.path.join(RAW_DATA_DIR, "ratings.csv"), rows_dict["ratings"]),
+            ("reviews", os.path.join(RAW_DATA_DIR, "reviews.csv"), rows_dict["reviews"]),
+        ]
 
-    reviews_obj = details.get("reviews", {})
-    for rev in reviews_obj.get("results", [])[:3]:
-        content = rev.get("content", "").strip().replace("\n", " ").replace("\r", "")
-        if len(content) > 20:
-            rating = (rev.get("author_details") or {}).get("rating") or 7.0
-            rev_record = {
-                "review_id": rev.get("id", f"r_{movie_id}"),
-                "movieId": str(movie_id),
-                "movie_title": movie_record["title"],
-                "review_text": content,
-                "sentiment": "positive" if rating >= 6.0 else "negative",
-                "rating": str(rating)
-            }
-            append_dict_to_csv(REVIEWS_CSV, rev_record)
+        written_tables = []
+        pending_tables = [t[0] for t in table_files]
+
+        try:
+            for tbl_name, file_path, row_list in table_files:
+                for row in row_list:
+                    append_dict_to_csv(file_path, row, tbl_name)
+                written_tables.append(tbl_name)
+                pending_tables.remove(tbl_name)
+
+            if merge_bronze_rows_to_delta is not None:
+                try:
+                    delta_root = os.path.join(RAW_DATA_DIR, "delta")
+                    merge_bronze_rows_to_delta(delta_root, rows_dict)
+                except Exception as delta_err:
+                    print(f"[On-Demand] Warning: Delta MERGE skipped: {sanitize_log_message(str(delta_err))}")
+
+            _known_ids.add(movie_id)
+            print(
+                f"[On-Demand] Successfully ingested and cached '{movie_record['title']}' "
+                "across Bronze CSV + Delta tables."
+            )
+        except Exception as e:
+            print(
+                f"[On-Demand] ERROR appending data: {sanitize_log_message(str(e))}. "
+                f"Successfully written: {written_tables}. Pending: {pending_tables}"
+            )
+            raise e
 
     return movie_record
 
+
 if __name__ == "__main__":
     import sys
+
     search_term = sys.argv[1] if len(sys.argv) > 1 else "Everything Everywhere All at Once"
     res = fetch_and_cache_movie_on_demand(search_term)
     if res:

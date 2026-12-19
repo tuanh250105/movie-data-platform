@@ -1,0 +1,90 @@
+{
+  "model_source": "models_backup_t3/sentiment_pipeline.joblib",
+  "all_match_reference": true,
+  "results": [
+    {
+      "id": 1,
+      "category": "clear_positive",
+      "text": "An absolute masterpiece with stunning visuals, incredible cinematography, and brilliant acting.",
+      "expected_label": "positive",
+      "predicted_label": "positive",
+      "positive_prob": 0.8661,
+      "negative_prob": 0.1339,
+      "ref_positive_prob": 0.8661,
+      "ref_negative_prob": 0.1339,
+      "matches_reference": true
+    },
+    {
+      "id": 2,
+      "category": "clear_negative",
+      "text": "Terrible acting, boring plot, bad pacing, and a complete waste of time.",
+      "expected_label": "negative",
+      "predicted_label": "negative",
+      "positive_prob": 0.003,
+      "negative_prob": 0.997,
+      "ref_positive_prob": 0.003,
+      "ref_negative_prob": 0.997,
+      "matches_reference": true
+    },
+    {
+      "id": 3,
+      "category": "mixed_contrast",
+      "text": "The visuals were great, but the plot was predictable and characters felt empty.",
+      "expected_label": "negative",
+      "predicted_label": "positive",
+      "positive_prob": 0.6056,
+      "negative_prob": 0.3944,
+      "ref_positive_prob": 0.6056,
+      "ref_negative_prob": 0.3944,
+      "matches_reference": true
+    },
+    {
+      "id": 4,
+      "category": "metaphorical_sarcasm",
+      "text": "Truly an unforgettable experience, I could not stop looking at my watch every five minutes.",
+      "expected_label": "negative",
+      "predicted_label": "positive",
+      "positive_prob": 0.6738,
+      "negative_prob": 0.3262,
+      "ref_positive_prob": 0.6738,
+      "ref_negative_prob": 0.3262,
+      "matches_reference": true
+    },
+    {
+      "id": 5,
+      "category": "double_or_long_range_negation",
+      "text": "Not at all what I expected, and far from being a disappointment.",
+      "expected_label": "positive",
+      "predicted_label": "negative",
+      "positive_prob": 0.1369,
+      "negative_prob": 0.8631,
+      "ref_positive_prob": 0.1369,
+      "ref_negative_prob": 0.8631,
+      "matches_reference": true
+    },
+    {
+      "id": 6,
+      "category": "direct_negation_negative",
+      "text": "Not good at all, do not watch.",
+      "expected_label": "negative",
+      "predicted_label": "positive",
+      "positive_prob": 0.9628,
+      "negative_prob": 0.0372,
+      "ref_positive_prob": 0.9628,
+      "ref_negative_prob": 0.0372,
+      "matches_reference": true
+    },
+    {
+      "id": 7,
+      "category": "direct_negation_positive",
+      "text": "Never boring, not a single dull moment!",
+      "expected_label": "positive",
+      "predicted_label": "negative",
+      "positive_prob": 0.0108,
+      "negative_prob": 0.9892,
+      "ref_positive_prob": 0.0108,
+      "ref_negative_prob": 0.9892,
+      "matches_reference": true
+    }
+  ]
+}

@@ -1,0 +1,439 @@
+{
+  "dark_knight_id": 155,
+  "latency_100_calls": {
+    "calls": 100,
+    "recommend_median_ms": 2.105,
+    "recommend_p95_ms": 3.108,
+    "search_median_ms": 5.077,
+    "search_p95_ms": 7.503,
+    "sentiment_median_ms": 1.819,
+    "sentiment_p95_ms": 2.675
+  },
+  "recommend_top10": {
+    "query_latency_ms": 0.75,
+    "recommendations": [
+      {
+        "director": "christopher nolan",
+        "final_score": 0.4138,
+        "genres": "action, crime, drama, thriller",
+        "language": "en",
+        "movieId": 49026,
+        "popularity": 34.4163,
+        "poster_path": "/hr0L2aueqlP2BYUblTTjmtn0hw4.jpg",
+        "query_time_ms": 0.75,
+        "rank": 1,
+        "release_year": 2012,
+        "similarity_score": 0.3828,
+        "title": "The Dark Knight Rises",
+        "vote_average": 7.8,
+        "vote_count": 24788
+      },
+      {
+        "director": "christopher nolan",
+        "final_score": 0.3835,
+        "genres": "drama, crime, action",
+        "language": "en",
+        "movieId": 272,
+        "popularity": 24.3849,
+        "poster_path": "/sPX89Td70IDDjVr85jdSBb4rWGr.jpg",
+        "query_time_ms": 0.75,
+        "rank": 2,
+        "release_year": 2005,
+        "similarity_score": 0.352,
+        "title": "Batman Begins",
+        "vote_average": 7.729,
+        "vote_count": 23024
+      },
+      {
+        "director": "matt reeves",
+        "final_score": 0.3277,
+        "genres": "crime, mystery, thriller",
+        "language": "en",
+        "movieId": 414906,
+        "popularity": 30.9845,
+        "poster_path": "/74xTEgt7R36Fpooo50r9T25onhq.jpg",
+        "query_time_ms": 0.75,
+        "rank": 3,
+        "release_year": 2022,
+        "similarity_score": 0.2891,
+        "title": "The Batman",
+        "vote_average": 7.668,
+        "vote_count": 12377
+      },
+      {
+        "director": "tim burton",
+        "final_score": 0.3088,
+        "genres": "fantasy, action, crime",
+        "language": "en",
+        "movieId": 268,
+        "popularity": 14.2677,
+        "poster_path": "/cij4dd21v2Rk2YtUQbV5kW69WB2.jpg",
+        "query_time_ms": 0.75,
+        "rank": 4,
+        "release_year": 1989,
+        "similarity_score": 0.2756,
+        "title": "Batman",
+        "vote_average": 7.233,
+        "vote_count": 8726
+      },
+      {
+        "director": "brandon vietti",
+        "final_score": 0.2867,
+        "genres": "mystery, crime, animation",
+        "language": "en",
+        "movieId": 40662,
+        "popularity": 5.1763,
+        "poster_path": "/7lmHqHg1rG9b4U8MjuyQjmJ7Qm0.jpg",
+        "query_time_ms": 0.75,
+        "rank": 5,
+        "release_year": 2010,
+        "similarity_score": 0.2484,
+        "title": "Batman: Under the Red Hood",
+        "vote_average": 7.762,
+        "vote_count": 1769
+      },
+      {
+        "director": "",
+        "final_score": 0.2819,
+        "genres": "action & adventure, animation, drama, mystery",
+        "language": "en",
+        "movieId": 2098,
+        "popularity": 64.1242,
+        "poster_path": "/lBomQFW1vlm1yUYMNSbFZ45R4Ox.jpg",
+        "query_time_ms": 0.75,
+        "rank": 6,
+        "release_year": 1992,
+        "similarity_score": 0.2225,
+        "title": "Batman: The Animated Series",
+        "vote_average": 8.6,
+        "vote_count": 1901
+      },
+      {
+        "director": "tim burton",
+        "final_score": 0.2659,
+        "genres": "action, fantasy",
+        "language": "en",
+        "movieId": 364,
+        "popularity": 14.5894,
+        "poster_path": "/jKBjeXM7iBBV9UkUcOXx3m7FSHY.jpg",
+        "query_time_ms": 0.75,
+        "rank": 7,
+        "release_year": 1992,
+        "similarity_score": 0.2304,
+        "title": "Batman Returns",
+        "vote_average": 6.949,
+        "vote_count": 7225
+      },
+      {
+        "director": "bruce timm, eric radomski",
+        "final_score": 0.263,
+        "genres": "animation, crime, mystery",
+        "language": "en",
+        "movieId": 14919,
+        "popularity": 5.8568,
+        "poster_path": "/hT4ehUteagUrhUOHAtmYiY7mp5l.jpg",
+        "query_time_ms": 0.75,
+        "rank": 8,
+        "release_year": 1993,
+        "similarity_score": 0.2243,
+        "title": "Batman: Mask of the Phantasm",
+        "vote_average": 7.5,
+        "vote_count": 1284
+      },
+      {
+        "director": "f. gary gray",
+        "final_score": 0.2518,
+        "genres": "drama, crime, thriller",
+        "language": "en",
+        "movieId": 22803,
+        "popularity": 16.8383,
+        "poster_path": "/fcEXcip7v0O1ndV4VUdFqJSqbOg.jpg",
+        "query_time_ms": 0.75,
+        "rank": 9,
+        "release_year": 2009,
+        "similarity_score": 0.2102,
+        "title": "Law Abiding Citizen",
+        "vote_average": 7.397,
+        "vote_count": 5800
+      },
+      {
+        "director": "chris palmer",
+        "final_score": 0.2455,
+        "genres": "animation, mystery, action, crime",
+        "language": "en",
+        "movieId": 736073,
+        "popularity": 5.1231,
+        "poster_path": "/sR7gppb0YGjwLvE6Vnj6wYv5MnW.jpg",
+        "query_time_ms": 0.75,
+        "rank": 10,
+        "release_year": 2021,
+        "similarity_score": 0.2054,
+        "title": "Batman: The Long Halloween, Part One",
+        "vote_average": 7.445,
+        "vote_count": 722
+      }
+    ],
+    "recommendations_count": 10,
+    "status": "success",
+    "strategy": {
+      "sort_by": "final",
+      "weights": "0.90 Sim + 0.08 Rating + 0.02 Pop"
+    },
+    "target_movie": {
+      "director": "christopher nolan",
+      "genres": "action, crime, thriller",
+      "id": 155,
+      "original_language": "en",
+      "popularity": 60.762,
+      "poster_path": "/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
+      "release_year": 2008,
+      "title": "The Dark Knight",
+      "vote_average": 8.534,
+      "vote_count": 36485
+    }
+  },
+  "sentiment_7_scenarios": [
+    {
+      "id": 1,
+      "text": "An absolute masterpiece with stunning visuals, incredible cinematography, and brilliant acting.",
+      "expected_label": "positive",
+      "response": {
+        "confidence": "high",
+        "label_id": 1,
+        "latency_ms": 2.11,
+        "predicted_sentiment": "positive",
+        "probabilities": {
+          "negative": 0.1488,
+          "positive": 0.8512
+        },
+        "status": "success"
+      }
+    },
+    {
+      "id": 2,
+      "text": "Terrible acting, boring plot, bad pacing, and a complete waste of time.",
+      "expected_label": "negative",
+      "response": {
+        "confidence": "high",
+        "label_id": 0,
+        "latency_ms": 1.76,
+        "predicted_sentiment": "negative",
+        "probabilities": {
+          "negative": 0.9969,
+          "positive": 0.0031
+        },
+        "status": "success"
+      }
+    },
+    {
+      "id": 3,
+      "text": "The visuals were great, but the plot was predictable and characters felt empty.",
+      "expected_label": "negative",
+      "response": {
+        "confidence": "low",
+        "label_id": 1,
+        "latency_ms": 1.72,
+        "predicted_sentiment": "positive",
+        "probabilities": {
+          "negative": 0.4567,
+          "positive": 0.5433
+        },
+        "status": "success",
+        "warning": "Model confidence is low due to mixed, subtle, or ambiguous sentiment cues."
+      }
+    },
+    {
+      "id": 4,
+      "text": "Truly an unforgettable experience, I could not stop looking at my watch every five minutes.",
+      "expected_label": "negative",
+      "response": {
+        "confidence": "medium",
+        "label_id": 1,
+        "latency_ms": 1.63,
+        "predicted_sentiment": "positive",
+        "probabilities": {
+          "negative": 0.3617,
+          "positive": 0.6383
+        },
+        "status": "success"
+      }
+    },
+    {
+      "id": 5,
+      "text": "Not at all what I expected, and far from being a disappointment.",
+      "expected_label": "positive",
+      "response": {
+        "confidence": "high",
+        "label_id": 0,
+        "latency_ms": 1.55,
+        "predicted_sentiment": "negative",
+        "probabilities": {
+          "negative": 0.8183,
+          "positive": 0.1817
+        },
+        "status": "success"
+      }
+    },
+    {
+      "id": 6,
+      "text": "Not good at all, do not watch.",
+      "expected_label": "negative",
+      "response": {
+        "confidence": "medium",
+        "label_id": 0,
+        "latency_ms": 1.63,
+        "predicted_sentiment": "negative",
+        "probabilities": {
+          "negative": 0.6885,
+          "positive": 0.3115
+        },
+        "status": "success"
+      }
+    },
+    {
+      "id": 7,
+      "text": "Never boring, not a single dull moment!",
+      "expected_label": "positive",
+      "response": {
+        "confidence": "high",
+        "label_id": 0,
+        "latency_ms": 1.85,
+        "predicted_sentiment": "negative",
+        "probabilities": {
+          "negative": 0.9771,
+          "positive": 0.0229
+        },
+        "status": "success"
+      }
+    }
+  ],
+  "search_batman": {
+    "count": 10,
+    "latency_ms": 10.94,
+    "query": "batman",
+    "results": [
+      {
+        "director": "christopher nolan",
+        "genres": "drama, crime, action",
+        "id": 272,
+        "original_language": "en",
+        "popularity": 24.3849,
+        "poster_path": "/sPX89Td70IDDjVr85jdSBb4rWGr.jpg",
+        "release_year": 2005,
+        "title": "Batman Begins",
+        "vote_average": 7.729,
+        "vote_count": 23024
+      },
+      {
+        "director": "zack snyder",
+        "genres": "action, adventure, fantasy",
+        "id": 209112,
+        "original_language": "en",
+        "popularity": 18.4149,
+        "poster_path": "/5UsK3grJvtQrtzEgqNlDljJW96w.jpg",
+        "release_year": 2016,
+        "title": "Batman v Superman: Dawn of Justice",
+        "vote_average": 6.01,
+        "vote_count": 19260
+      },
+      {
+        "director": "matt reeves",
+        "genres": "crime, mystery, thriller",
+        "id": 414906,
+        "original_language": "en",
+        "popularity": 30.9845,
+        "poster_path": "/74xTEgt7R36Fpooo50r9T25onhq.jpg",
+        "release_year": 2022,
+        "title": "The Batman",
+        "vote_average": 7.668,
+        "vote_count": 12377
+      },
+      {
+        "director": "tim burton",
+        "genres": "fantasy, action, crime",
+        "id": 268,
+        "original_language": "en",
+        "popularity": 14.2677,
+        "poster_path": "/cij4dd21v2Rk2YtUQbV5kW69WB2.jpg",
+        "release_year": 1989,
+        "title": "Batman",
+        "vote_average": 7.233,
+        "vote_count": 8726
+      },
+      {
+        "director": "tim burton",
+        "genres": "action, fantasy",
+        "id": 364,
+        "original_language": "en",
+        "popularity": 14.5894,
+        "poster_path": "/jKBjeXM7iBBV9UkUcOXx3m7FSHY.jpg",
+        "release_year": 1992,
+        "title": "Batman Returns",
+        "vote_average": 6.949,
+        "vote_count": 7225
+      },
+      {
+        "director": "joel schumacher",
+        "genres": "action, crime, fantasy",
+        "id": 414,
+        "original_language": "en",
+        "popularity": 9.6087,
+        "poster_path": "/i0fJS8M5UKoETjjJ0zwUiKaR8tr.jpg",
+        "release_year": 1995,
+        "title": "Batman Forever",
+        "vote_average": 5.458,
+        "vote_count": 5694
+      },
+      {
+        "director": "chris mckay",
+        "genres": "animation, action, comedy, family",
+        "id": 324849,
+        "original_language": "en",
+        "popularity": 18.1474,
+        "poster_path": "/e1TliRWOdXQ73pRunbpFiGst6Kd.jpg",
+        "release_year": 2017,
+        "title": "The Lego Batman Movie",
+        "vote_average": 7.257,
+        "vote_count": 5528
+      },
+      {
+        "director": "joel schumacher",
+        "genres": "action, science fiction, adventure",
+        "id": 415,
+        "original_language": "en",
+        "popularity": 11.8578,
+        "poster_path": "/i7hEUpDuMN2LOrCEifFyGSHZQSY.jpg",
+        "release_year": 1997,
+        "title": "Batman & Robin",
+        "vote_average": 4.393,
+        "vote_count": 5506
+      },
+      {
+        "director": "sam liu",
+        "genres": "animation, crime, drama, action, thriller",
+        "id": 382322,
+        "original_language": "en",
+        "popularity": 6.1931,
+        "poster_path": "/lrQ3LeNIN0nmviZ692seNBUl1Pq.jpg",
+        "release_year": 2016,
+        "title": "Batman: The Killing Joke",
+        "vote_average": 6.607,
+        "vote_count": 1958
+      },
+      {
+        "director": "",
+        "genres": "action & adventure, animation, drama, mystery",
+        "id": 2098,
+        "original_language": "en",
+        "popularity": 64.1242,
+        "poster_path": "/lBomQFW1vlm1yUYMNSbFZ45R4Ox.jpg",
+        "release_year": 1992,
+        "title": "Batman: The Animated Series",
+        "vote_average": 8.6,
+        "vote_count": 1901
+      }
+    ],
+    "source": "local_catalog",
+    "status": "success"
+  }
+}

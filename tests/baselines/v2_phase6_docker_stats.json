@@ -1,0 +1,37 @@
+{
+  "image": "movie-serving-api:v2",
+  "image_size": "923MB",
+  "container_user": "uid=1000(appuser) gid=1000(appuser) groups=1000(appuser)",
+  "env_in_image": false,
+  "health_summary": {
+    "status": "HEALTHY",
+    "model_version": "v1.0-thesis",
+    "catalog_size": null,
+    "fast_path_status": "DISABLED",
+    "fast_path_allow_write": false
+  },
+  "docker_stats_idle": "223.7MiB / 15.47GiB|1.41%|0.06%",
+  "docker_stats_under_load_samples": [
+    "252.5MiB / 15.47GiB|1.59%|106.70%"
+  ],
+  "in_container_http_benchmark": {
+    "base_url": "http://127.0.0.1:5000",
+    "warmup_calls": 5,
+    "timed_calls": 100,
+    "movie_id": 155,
+    "recommend_internal_median_ms": 0.74,
+    "recommend_internal_p95_ms": 1.211,
+    "recommend_http_median_ms": 3.961,
+    "recommend_http_p95_ms": 6.549,
+    "search_http_median_ms": 5.464,
+    "search_http_p95_ms": 9.084,
+    "sentiment_http_median_ms": 2.785,
+    "sentiment_http_p95_ms": 4.304
+  },
+  "recommended_minimum_spec": {
+    "ram_mb": 512,
+    "vcpu": 1,
+    "disk_gb": 2,
+    "notes": "Single Gunicorn worker (1 worker x 4 threads) keeps ~150-220 MiB resident RAM; 512 MiB limit provides comfortable headroom."
+  }
+}
