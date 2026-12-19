@@ -17,6 +17,7 @@ data/backup*/
 data/raw_backup_t1/
 data/silver/
 data/gold/
+data/external/
 models_backup_t3/
 
 # Logs & OS files
