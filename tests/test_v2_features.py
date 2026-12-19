@@ -56,6 +56,20 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn("Anonymous Cookie Identifier", res.get_data(as_text=True))
 
+    def test_importing_app_creates_no_files_in_data_dir(self):
+        import subprocess
+        # Import app in a fresh Python process pointing USER_DB_PATH to a non-existent temp path;
+        # verify neither the temp DB nor data/user/users.db is created at import time.
+        tmp_db = os.path.join(self.tmpdir.name, "should_not_exist.db")
+        env = {**os.environ, "USER_DB_PATH": tmp_db}
+        r = subprocess.run(
+            [sys.executable, "-c", "import sys; sys.path.insert(0, 'src/serving'); import app; assert app.user_store is None"],
+            cwd=PROJECT_ROOT, env=env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(r.returncode, 0)
+        self.assertFalse(os.path.exists(tmp_db))
+        self.assertFalse(os.path.exists(os.path.join(PROJECT_ROOT, "data", "user", "users.db")))
+
     def test_cookie_flags_and_csrf_protection(self):
         # Verify HttpOnly, SameSite=Lax, and Secure when FORCE_SECURE_COOKIE=true
         with patch.dict(os.environ, {"FORCE_SECURE_COOKIE": "true"}):

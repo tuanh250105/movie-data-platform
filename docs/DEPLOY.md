@@ -37,8 +37,14 @@ docker compose -f docker-compose.prod.yml up -d --build
 Đặc điểm bảo mật & vận hành của `docker-compose.prod.yml`:
 - Chạy bằng user không phải root (`appuser`, `uid=1000`) với `no-new-privileges:true`.
 - Hai volume bền: `prod_user_data` (`/app/data/user`) và `prod_models` (`/app/models`).
-- Caddy (`caddy:2-alpine`) tự động nén gzip/zstd, gắn header bảo mật (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) và tự cấp TLS Let's Encrypt.
+- Caddy (`caddy:2-alpine`) tự động nén gzip/zstd, gắn header bảo mật (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), chặn `/api/admin/*` từ bên ngoài (`403 Forbidden`) và tự cấp TLS Let's Encrypt.
 - `FAST_PATH_ALLOW_WRITE=false` đảm bảo người dùng công khai không thể kích hoạt ghi đĩa trực tiếp vào kho Bronze.
+- **Lưu ý kiểm tra Rate Limit theo IP trên VPS Linux thật**: Trên Docker Desktop (Windows/macOS), lớp mạng cầu nối khiến Caddy chỉ thấy IP cổng Docker (`172.18.0.1`) thay vì IP thật của từng máy khách. Do đó khi triển khai lên VPS Linux thật (đã đặt `TRUSTED_PROXY_COUNT=1`), cần kiểm tra lại phân tách bucket theo IP từ hai địa chỉ nguồn khác nhau:
+  ```bash
+  # Chạy từ máy khách A (xác nhận X-Forwarded-For giả mạo không đổi được bucket)
+  curl -sk -H "X-Forwarded-For: 203.0.113.99" "https://<DOMAIN>/api/search?q=nonexistent_probe"
+  # Kiểm tra log container / api/health thấy rate-limit đếm theo IP nguồn thật của máy khách A, tách biệt với máy khách B
+  ```
 
 ---
 

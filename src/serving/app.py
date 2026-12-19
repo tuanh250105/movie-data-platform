@@ -90,8 +90,19 @@ fast_path_movie_ids: Set[int] = set()
 # Thread-safe model reference lock for zero-downtime hot reload
 _model_lock = threading.RLock()
 
-# Anonymous SQLite user preference store
-user_store = UserStore(USER_DB_PATH)
+# Anonymous SQLite user preference store (lazily initialized on first use — zero disk writes on import)
+_user_store_lock = threading.Lock()
+user_store = None
+
+
+def get_user_store() -> UserStore:
+    global user_store
+    if user_store is None:
+        with _user_store_lock:
+            if user_store is None:
+                db_path = os.getenv("USER_DB_PATH", USER_DB_PATH)
+                user_store = UserStore(db_path)
+    return user_store
 
 
 def _log_event(event: str, **fields) -> None:
@@ -697,7 +708,7 @@ def get_personal_recommendations():
         top_k = 10
 
     uid = _get_or_create_user_id()
-    state = user_store.get_user_state(uid)
+    state = get_user_store().get_user_state(uid)
 
     with _model_lock:
         recs, strategy = recommender.recommend_for_profile(
@@ -727,7 +738,7 @@ def get_personal_recommendations():
 @app.route("/api/user/state", methods=["GET"])
 def get_user_state_endpoint():
     uid = _get_or_create_user_id()
-    state = user_store.get_user_state(uid)
+    state = get_user_store().get_user_state(uid)
     return jsonify({"status": "success", "user_id_prefix": uid[:8], **state}), 200
 
 
@@ -747,8 +758,8 @@ def post_feedback():
         return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'like', 'dislike', or 'remove'."}), 400
 
     uid = _get_or_create_user_id()
-    user_store.set_feedback(uid, movie_id, action)
-    return jsonify({"status": "success", "movieId": movie_id, "action": action, **user_store.get_user_state(uid)}), 200
+    get_user_store().set_feedback(uid, movie_id, action)
+    return jsonify({"status": "success", "movieId": movie_id, "action": action, **get_user_store().get_user_state(uid)}), 200
 
 
 @app.route("/api/watchlist", methods=["POST"])
@@ -767,8 +778,8 @@ def post_watchlist():
         return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'add' or 'remove'."}), 400
 
     uid = _get_or_create_user_id()
-    user_store.set_watchlist(uid, movie_id, action)
-    return jsonify({"status": "success", "movieId": movie_id, "action": action, **user_store.get_user_state(uid)}), 200
+    get_user_store().set_watchlist(uid, movie_id, action)
+    return jsonify({"status": "success", "movieId": movie_id, "action": action, **get_user_store().get_user_state(uid)}), 200
 
 
 @app.route("/api/impressions", methods=["POST"])
@@ -786,7 +797,7 @@ def post_impression():
         return jsonify({"status": "error", "error_code": "INVALID_MOVIE_ID", "message": "Positive integer 'movieId' required."}), 400
 
     uid = _get_or_create_user_id()
-    user_store.log_impression(uid, movie_id, source=source, clicked=clicked)
+    get_user_store().log_impression(uid, movie_id, source=source, clicked=clicked)
     return jsonify({"status": "success", "logged": True}), 200
 
 
@@ -796,7 +807,7 @@ def delete_my_data():
     if csrf_err:
         return csrf_err
     uid = request.cookies.get(USER_COOKIE_NAME, "").strip()
-    deleted = user_store.delete_user_data(uid) if uid else False
+    deleted = get_user_store().delete_user_data(uid) if uid else False
     g._clear_uid_cookie = True
     return jsonify({"status": "success", "deleted": deleted, "message": "Your anonymous preference data has been erased."}), 200
 

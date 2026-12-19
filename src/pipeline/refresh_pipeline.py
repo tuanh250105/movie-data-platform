@@ -82,7 +82,7 @@ def run_refresh(
     try:
         if crawl_target > 0:
             _run(
-                [sys.executable, "src/ingestion/tmdb_crawler.py", "--mode", "streams", "--target", str(crawl_target)],
+                [sys.executable, "src/ingestion/tmdb_crawler.py", "--mode", "streams", "--limit", str(crawl_target)],
                 env=env,
             )
 

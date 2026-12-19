@@ -40,6 +40,7 @@ def build_facts() -> dict:
     api_bench = _load_json("tests/baselines/api_latency_benchmark.json")
     duckdb_bench = _load_json("tests/baselines/v2_phase1_duckdb_benchmark.json")
     recsys_eval = _load_json("tests/baselines/recsys_eval.json")
+    phase10_eval = _load_json("tests/baselines/phase10_eval.json")
     docker_stats = _load_json("tests/baselines/v2_phase6_docker_stats.json")
 
     # Bronze table summaries
@@ -284,6 +285,19 @@ def build_facts() -> dict:
                     for name, metrics in recsys_eval["test_results"].items()
                 },
                 "paired_bootstrap_1000": recsys_eval.get("paired_bootstrap_1000", {}),
+                "phase10_item_knn_and_ablation": {
+                    "protocol_ref": phase10_eval["protocol_ref"],
+                    "item_knn_selected": phase10_eval["protocol_a_item_knn"]["selected_config"],
+                    "tmdb_logvc_selected": phase10_eval["protocol_c_tmdb_logvc_bayes"]["selected_weights"],
+                    "test_at_10": {
+                        name: metrics["@10"]
+                        for name, metrics in phase10_eval["test_results"].items()
+                    },
+                    "paired_bootstrap_at_10": {
+                        pair: ks["@10"]
+                        for pair, ks in phase10_eval["paired_bootstrap_1000"].items()
+                    },
+                },
             },
             "docker_production_stats": docker_stats,
         },

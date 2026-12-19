@@ -36,7 +36,7 @@ except ImportError:
     from src.ingestion.bronze_schema import build_bronze_rows
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RAW_DATA_DIR = os.path.join(PROJECT_ROOT, "data", "raw")
+RAW_DATA_DIR = os.getenv("BRONZE_DIR") or os.getenv("RAW_DIR") or os.path.join(PROJECT_ROOT, "data", "raw")
 os.makedirs(RAW_DATA_DIR, exist_ok=True)
 
 MOVIES_CSV = os.path.join(RAW_DATA_DIR, "movies_metadata.csv")
