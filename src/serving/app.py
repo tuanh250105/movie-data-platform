@@ -15,9 +15,11 @@ Provides:
 import os
 import sys
 import json
+import hmac
 import time
 import uuid
 import threading
+from urllib.parse import urlparse
 import joblib
 import numpy as np
 import pandas as pd
@@ -25,6 +27,7 @@ from typing import Dict, List, Set, Tuple
 from flask import Flask, request, jsonify, send_from_directory, g
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 # Resolve paths
 SERVING_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +50,17 @@ from user_store import UserStore
 # Initialize Flask application
 app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024  # 64 KB max request body
+
+# Trust X-Forwarded-For / X-Forwarded-Proto ONLY from an explicit number of reverse proxies (e.g. 1 behind Caddy).
+# Default 0: ignore X-Forwarded-For completely so direct clients cannot spoof their IP.
+TRUSTED_PROXY_COUNT = max(0, int(os.getenv("TRUSTED_PROXY_COUNT", "0")))
+if TRUSTED_PROXY_COUNT > 0:
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=TRUSTED_PROXY_COUNT,
+        x_proto=TRUSTED_PROXY_COUNT,
+        x_host=TRUSTED_PROXY_COUNT,
+    )
 
 # Configure CORS from environment (default: same-origin since UI is served from /)
 cors_origins_env = os.getenv("CORS_ORIGINS", "").strip()
@@ -173,8 +187,10 @@ def _get_or_create_user_id() -> str:
 
 @app.after_request
 def _attach_user_cookie(response):
+    force_secure = os.getenv("FORCE_SECURE_COOKIE", "false").strip().lower() in ("1", "true", "yes")
+    is_secure = bool(request.is_secure or force_secure)
     if getattr(g, "_clear_uid_cookie", False):
-        response.delete_cookie(USER_COOKIE_NAME, path="/")
+        response.delete_cookie(USER_COOKIE_NAME, path="/", samesite="Lax", secure=is_secure)
     elif getattr(g, "_set_uid_cookie", False) and getattr(g, "_new_uid", None):
         response.set_cookie(
             USER_COOKIE_NAME,
@@ -182,16 +198,47 @@ def _attach_user_cookie(response):
             max_age=365 * 24 * 3600,
             httponly=True,
             samesite="Lax",
+            secure=is_secure,
             path="/",
         )
     return response
 
 
 def _get_client_ip() -> str:
-    xff = request.headers.get("X-Forwarded-For", "").strip()
-    if xff:
-        return xff.split(",")[0].strip()
+    """
+    Returns the client IP from request.remote_addr.
+    When behind a trusted reverse proxy (e.g. Caddy), set TRUSTED_PROXY_COUNT=1 so
+    Werkzeug ProxyFix safely strips only the rightmost trusted proxy hop.
+    Direct clients cannot spoof X-Forwarded-For when TRUSTED_PROXY_COUNT=0.
+    """
     return (request.remote_addr or "127.0.0.1").strip()
+
+
+def _verify_same_origin_csrf():
+    """
+    Defends cookie-authenticated mutating endpoints against cross-site request forgery:
+    if Origin or Referer is present, its host must match request.host (or allowed CORS_ORIGINS).
+    Returns a (response, 403) tuple on mismatch, or None if valid.
+    """
+    allowed_hosts = {request.host.lower()}
+    if cors_origins_env:
+        for orig in cors_origins_env.split(","):
+            parsed = urlparse(orig.strip())
+            if parsed.netloc:
+                allowed_hosts.add(parsed.netloc.lower())
+
+    origin = request.headers.get("Origin", "").strip()
+    referer = request.headers.get("Referer", "").strip()
+    check_header = origin or referer
+    if check_header:
+        parsed = urlparse(check_header)
+        if parsed.netloc and parsed.netloc.lower() not in allowed_hosts:
+            return jsonify({
+                "status": "error",
+                "error_code": "CSRF_ORIGIN_MISMATCH",
+                "message": "Cross-origin state-changing request rejected.",
+            }), 403
+    return None
 
 
 def _safe_int(val, default: int = 0) -> int:
@@ -686,6 +733,9 @@ def get_user_state_endpoint():
 
 @app.route("/api/feedback", methods=["POST"])
 def post_feedback():
+    csrf_err = _verify_same_origin_csrf()
+    if csrf_err:
+        return csrf_err
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "error_code": "INVALID_JSON", "message": "Body must be a JSON object."}), 400
@@ -703,6 +753,9 @@ def post_feedback():
 
 @app.route("/api/watchlist", methods=["POST"])
 def post_watchlist():
+    csrf_err = _verify_same_origin_csrf()
+    if csrf_err:
+        return csrf_err
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "error_code": "INVALID_JSON", "message": "Body must be a JSON object."}), 400
@@ -720,6 +773,9 @@ def post_watchlist():
 
 @app.route("/api/impressions", methods=["POST"])
 def post_impression():
+    csrf_err = _verify_same_origin_csrf()
+    if csrf_err:
+        return csrf_err
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "error_code": "INVALID_JSON", "message": "Body must be a JSON object."}), 400
@@ -736,6 +792,9 @@ def post_impression():
 
 @app.route("/api/user/me", methods=["DELETE"])
 def delete_my_data():
+    csrf_err = _verify_same_origin_csrf()
+    if csrf_err:
+        return csrf_err
     uid = request.cookies.get(USER_COOKIE_NAME, "").strip()
     deleted = user_store.delete_user_data(uid) if uid else False
     g._clear_uid_cookie = True
@@ -845,20 +904,25 @@ def analyze_sentiment():
 # -------------------------------------------------------------
 @app.route("/api/admin/reload", methods=["POST"])
 def admin_reload_models():
-    expected_token = os.getenv("ADMIN_API_TOKEN", "").strip()
+    expected_token = (os.getenv("ADMIN_RELOAD_TOKEN", "") or os.getenv("ADMIN_API_TOKEN", "")).strip()
     if not expected_token:
         return jsonify({
             "status": "error",
             "error_code": "RELOAD_DISABLED",
-            "message": "Hot reload is disabled (ADMIN_API_TOKEN is not configured).",
+            "message": "Hot reload is disabled (ADMIN_RELOAD_TOKEN is not configured).",
         }), 403
 
     provided = request.headers.get("X-Admin-Token", "").strip()
-    if provided != expected_token:
+    if not provided:
+        auth_hdr = request.headers.get("Authorization", "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            provided = auth_hdr[7:].strip()
+
+    if not provided or not hmac.compare_digest(provided, expected_token):
         return jsonify({
             "status": "error",
             "error_code": "UNAUTHORIZED",
-            "message": "Invalid or missing X-Admin-Token header.",
+            "message": "Invalid or missing admin reload token.",
         }), 403
 
     info = reload_models()

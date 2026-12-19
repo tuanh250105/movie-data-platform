@@ -30,6 +30,13 @@ ARTIFACT_FILES = [
     "sentiment_metrics.json",
 ]
 
+SENTIMENT_SLA_FLOORS = {
+    "accuracy": 0.83,
+    "balanced_accuracy": 0.79,
+    "macro_f1": 0.78,
+    "roc_auc": 0.89,
+}
+
 
 def _utc_now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -67,8 +74,27 @@ def register_current_models(
     data_hash: str = "",
     version_id: Optional[str] = None,
     activate: bool = True,
+    enforce_sla: bool = True,
 ) -> dict:
-    """Snapshots current models/* into models/versions/<version_id>/ and updates registry.json."""
+    """Snapshots current models/* into models/versions/<version_id>/ and updates registry.json.
+    Rejects registration with ValueError if enforce_sla=True and any clean_test metric falls below SLA floors.
+    """
+    metrics_p = os.path.join(models_dir, "sentiment_metrics.json")
+    if not os.path.exists(metrics_p):
+        raise FileNotFoundError(f"Missing metrics file for registration: {metrics_p}")
+    with open(metrics_p, "r", encoding="utf-8") as f:
+        sent_m = json.load(f)
+    clean_m = sent_m.get("clean_test") or sent_m
+
+    if enforce_sla:
+        violations = []
+        for metric, floor in SENTIMENT_SLA_FLOORS.items():
+            val = clean_m.get(metric)
+            if val is None or float(val) < floor:
+                violations.append(f"{metric}={val} < {floor}")
+        if violations:
+            raise ValueError(f"Model registration rejected by SLA gate: {', '.join(violations)}")
+
     ver_id = version_id or time.strftime("v%Y%m%dT%H%M%SZ", time.gmtime())
     ver_dir = os.path.join(models_dir, "versions", ver_id)
     os.makedirs(ver_dir, exist_ok=True)
@@ -78,11 +104,6 @@ def register_current_models(
         if not os.path.exists(src):
             raise FileNotFoundError(f"Missing artifact for registration: {src}")
         shutil.copy2(src, os.path.join(ver_dir, fname))
-
-    metrics_p = os.path.join(models_dir, "sentiment_metrics.json")
-    with open(metrics_p, "r", encoding="utf-8") as f:
-        sent_m = json.load(f)
-    clean_m = sent_m.get("clean_test") or sent_m
 
     entry = {
         "version_id": ver_id,

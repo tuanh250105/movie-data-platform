@@ -21,6 +21,8 @@ services:
       - FAST_PATH_ALLOW_WRITE=${FAST_PATH_ALLOW_WRITE:-false}
       - USER_DB_PATH=/app/data/user/users.db
       - ADMIN_RELOAD_TOKEN=${ADMIN_RELOAD_TOKEN:-}
+      - TRUSTED_PROXY_COUNT=1
+      - FORCE_SECURE_COOKIE=${FORCE_SECURE_COOKIE:-false}
       - CORS_ORIGINS=${CORS_ORIGINS:-}
     volumes:
       - prod_user_data:/app/data/user

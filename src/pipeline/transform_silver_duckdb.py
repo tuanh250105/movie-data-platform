@@ -326,4 +326,5 @@ def transform_silver_duckdb(bronze_dir: str = None, silver_dir: str = None, writ
 
 
 if __name__ == "__main__":
-    transform_silver_duckdb()
+    _wd = os.getenv("SILVER_WRITE_DELTA", "true").strip().lower() not in ("0", "false", "no")
+    transform_silver_duckdb(write_delta=_wd)

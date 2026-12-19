@@ -77,9 +77,10 @@ def intra_list_diversity(rec_indices: list, M) -> float:
     return float(max(0.0, 1.0 - avg_sim))
 
 
-def evaluate_predictions(user_recs: dict, user_gt: dict, M, total_matched_catalog: int, rng: np.random.Generator, n_boot: int = 200) -> dict:
+def evaluate_predictions(user_recs: dict, user_gt: dict, M, total_matched_catalog: int, rng: np.random.Generator, n_boot: int = 1000, return_per_user: bool = False):
     users = sorted(user_recs.keys())
     out = {}
+    per_user = {}
     for k in KS:
         precs, recs, ndcgs, hits, divs = [], [], [], [], []
         recommended_union = set()
@@ -101,7 +102,8 @@ def evaluate_predictions(user_recs: dict, user_gt: dict, M, total_matched_catalo
 
         def boot_ci(arr):
             n = len(arr)
-            means = [float(np.mean(arr[rng.integers(0, n, size=n)])) for _ in range(n_boot)]
+            idx = rng.integers(0, n, size=(n_boot, n))
+            means = arr[idx].mean(axis=1)
             return [round(float(np.percentile(means, 2.5)), 4), round(float(np.percentile(means, 97.5)), 4)]
 
         out[f"@{k}"] = {
@@ -112,10 +114,33 @@ def evaluate_predictions(user_recs: dict, user_gt: dict, M, total_matched_catalo
             "ndcg": round(float(np.mean(ndcgs_arr)), 4),
             "ndcg_ci95": boot_ci(ndcgs_arr),
             "hit_rate": round(float(np.mean(hits_arr)), 4),
+            "hit_rate_ci95": boot_ci(hits_arr),
             "catalog_coverage": round(len(recommended_union) / max(1, total_matched_catalog), 4),
             "intra_list_diversity": round(float(np.mean(divs)), 4),
         }
+        per_user[f"@{k}"] = {
+            "precision": precs_arr,
+            "recall": recs_arr,
+            "ndcg": ndcgs_arr,
+            "hit_rate": hits_arr,
+        }
+    if return_per_user:
+        return out, per_user
     return out
+
+
+def paired_bootstrap_diff(arr_a: np.ndarray, arr_b: np.ndarray, rng: np.random.Generator, n_boot: int = 1000) -> dict:
+    diff = arr_a - arr_b
+    n = len(diff)
+    idx = rng.integers(0, n, size=(n_boot, n))
+    means = diff[idx].mean(axis=1)
+    lo = float(np.percentile(means, 2.5))
+    hi = float(np.percentile(means, 97.5))
+    return {
+        "mean_diff": round(float(np.mean(diff)), 4),
+        "ci95": [round(lo, 4), round(hi, 4)],
+        "ci_contains_zero": bool(lo <= 0.0 <= hi),
+    }
 
 
 def run_evaluation():
@@ -258,12 +283,14 @@ def run_evaluation():
     # 2. Final Evaluation on Held-Out Test Set (excluding train + val seen items)
     seen_tr_val = {u: train_by_user[u] | val_by_user[u] for u in eval_users}
 
-    # Build recommendations for all 5 models on test set
+    # Build recommendations for all 7 models on test set (including leakage-free ablation)
     pop_scores = vote_cnt.copy()
     recs_random = {}
     recs_pop = {}
     recs_pure_last = {}
     recs_hybrid_last = {}
+    recs_profile_pure = {}
+    recs_profile_prod = {}
     recs_profile_tuned = {}
 
     q_curr = 0.08 * norm_rating + 0.02 * norm_pop
@@ -276,21 +303,51 @@ def run_evaluation():
         recs_pop[u] = top_k_from_scores(pop_scores, excl, k=20)
         recs_pure_last[u] = top_k_from_scores(user_last_sims[u], excl, k=20)
         recs_hybrid_last[u] = top_k_from_scores(0.90 * user_last_sims[u] + q_curr, excl, k=20)
+        recs_profile_pure[u] = top_k_from_scores(user_profile_sims[u], excl, k=20)
+        recs_profile_prod[u] = top_k_from_scores(0.90 * user_profile_sims[u] + q_curr, excl, k=20)
         recs_profile_tuned[u] = top_k_from_scores(best_weights[0] * user_profile_sims[u] + q_tuned, excl, k=20)
 
-    models_test_eval = {
-        "random": evaluate_predictions(recs_random, test_by_user, M, matched_movies, rng, n_boot=200),
-        "most_popular": evaluate_predictions(recs_pop, test_by_user, M, matched_movies, rng, n_boot=200),
-        "tfidf_pure_last_item": evaluate_predictions(recs_pure_last, test_by_user, M, matched_movies, rng, n_boot=200),
-        "tfidf_hybrid_090_008_002": evaluate_predictions(recs_hybrid_last, test_by_user, M, matched_movies, rng, n_boot=200),
-        "tfidf_user_profile_hybrid": evaluate_predictions(recs_profile_tuned, test_by_user, M, matched_movies, rng, n_boot=200),
+    all_recs = {
+        "random": recs_random,
+        "most_popular": recs_pop,
+        "tfidf_pure_last_item": recs_pure_last,
+        "tfidf_hybrid_090_008_002": recs_hybrid_last,
+        "tfidf_user_profile_pure_cosine": recs_profile_pure,
+        "tfidf_user_profile_090_008_002": recs_profile_prod,
+        "tfidf_user_profile_hybrid": recs_profile_tuned,
     }
+
+    models_test_eval = {}
+    per_user_eval = {}
+    for name, rdict in all_recs.items():
+        m_out, pu_out = evaluate_predictions(rdict, test_by_user, M, matched_movies, rng, n_boot=1000, return_per_user=True)
+        models_test_eval[name] = m_out
+        per_user_eval[name] = pu_out
+
+    # Paired bootstrap on per-user differences (1,000 resamples)
+    paired_pairs = [
+        ("tfidf_user_profile_hybrid", "most_popular"),
+        ("tfidf_user_profile_hybrid", "tfidf_pure_last_item"),
+        ("tfidf_user_profile_hybrid", "tfidf_hybrid_090_008_002"),
+        ("tfidf_user_profile_pure_cosine", "most_popular"),
+        ("tfidf_user_profile_hybrid", "tfidf_user_profile_pure_cosine"),
+    ]
+    paired_bootstrap = {}
+    for a_name, b_name in paired_pairs:
+        key = f"{a_name}__minus__{b_name}"
+        paired_bootstrap[key] = {}
+        for k in KS:
+            kk = f"@{k}"
+            paired_bootstrap[key][kk] = {
+                metric: paired_bootstrap_diff(per_user_eval[a_name][kk][metric], per_user_eval[b_name][kk][metric], rng, n_boot=1000)
+                for metric in ("ndcg", "hit_rate", "precision")
+            }
 
     for name, m in models_test_eval.items():
         m10 = m["@10"]
         print(
-            f"  {name:26s} | P@10={m10['precision']:.4f} R@10={m10['recall']:.4f} "
-            f"NDCG@10={m10['ndcg']:.4f} HR@10={m10['hit_rate']:.4f} "
+            f"  {name:32s} | P@10={m10['precision']:.4f} R@10={m10['recall']:.4f} "
+            f"NDCG@10={m10['ndcg']:.4f} {m10['ndcg_ci95']} HR@10={m10['hit_rate']:.4f} {m10['hit_rate_ci95']} "
             f"Cov@10={m10['catalog_coverage']:.4f} Div@10={m10['intra_list_diversity']:.4f}",
             flush=True,
         )
@@ -326,8 +383,14 @@ def run_evaluation():
         "validation_weight_tuning": {
             "grid_results": val_tuning_results,
             "selected_weights": {"sim": best_weights[0], "rating": best_weights[1], "pop": best_weights[2]},
+            "tuning_note": "Weights were tuned ONLY on the chronological validation split; production /api/recommend/<id> remains at (0.90, 0.08, 0.02) pending user decision.",
         },
+        "leakage_ablation_note": (
+            "TMDb vote_average and popularity are current snapshots (post-split temporal leakage risk). "
+            "tfidf_pure_last_item and tfidf_user_profile_pure_cosine exclude both fields (w_sim=1.0, w_rating=0.0, w_pop=0.0)."
+        ),
         "test_results": models_test_eval,
+        "paired_bootstrap_1000": paired_bootstrap,
     }
     with open(EVAL_OUT, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)

@@ -283,6 +283,7 @@ def build_facts() -> dict:
                     name: metrics["@10"]
                     for name, metrics in recsys_eval["test_results"].items()
                 },
+                "paired_bootstrap_1000": recsys_eval.get("paired_bootstrap_1000", {}),
             },
             "docker_production_stats": docker_stats,
         },

@@ -1,4 +1,10 @@
-name: Scheduled Live Data Refresh
+# NOTE: Because data/ is gitignored, GitHub-hosted runners do NOT hold the Bronze/Silver/Gold
+# datasets and cannot push new models to a remote server automatically.
+# This workflow acts as a weekly CLI & Model Registry smoke check + template.
+# For real scheduled live refresh, run src/pipeline/refresh_pipeline.py via cron/systemd
+# on the persistent host (or a self-hosted runner) that has data/, TMDB_API_KEY, and access
+# to http://127.0.0.1:5000/api/admin/reload.
+name: Refresh Pipeline CLI Health Check (Template)
 
 on:
   schedule:

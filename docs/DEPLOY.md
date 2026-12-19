@@ -76,9 +76,11 @@ python tools/backup_restore.py --restore backups/lakehouse_backup_<TIMESTAMP>.ta
 
 ---
 
-## 5. Làm mới dữ liệu sống & Quản lý phiên bản mô hình
+## 5. Làm mới dữ liệu (CLI cục bộ/server tự quản — chưa chạy tự động trên GitHub-hosted runner)
 
-- **Chạy làm mới tự động** (cào dữ liệu tùy chọn → Silver DuckDB → Gold → huấn luyện staged → kiểm tra 4 rào chắn SLA → kích hoạt nguyên tử → đăng ký phiên bản → hot-reload API):
+> **Lưu ý kiến trúc**: Vì thư mục `data/` không nằm trong git, workflow `.github/workflows/refresh.yml` trên GitHub-hosted runner chỉ kiểm tra sức khỏe CLI (`model_registry.py --list`, `refresh_pipeline.py --help`) và **chưa tự động cào hay đẩy mô hình lên máy chủ**. Để chạy làm mới định kỳ thật, cần thiết lập cron/systemd (hoặc self-hosted runner) trực tiếp trên máy chủ lưu trữ `data/` có `TMDB_API_KEY` và quyền gọi nội bộ `http://127.0.0.1:5000/api/admin/reload` (Caddy chặn `/api/admin/*` từ bên ngoài).
+
+- **Chạy làm mới trong sandbox hoặc máy chủ nội bộ** (Silver DuckDB → Gold → huấn luyện staged → kiểm tra 4 rào chắn SLA → kích hoạt nguyên tử → đăng ký phiên bản → hot-reload nội bộ):
   ```bash
   python src/pipeline/refresh_pipeline.py --engine duckdb --reload-url http://127.0.0.1:5000/api/admin/reload
   ```

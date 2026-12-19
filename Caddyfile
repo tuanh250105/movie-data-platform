@@ -10,6 +10,11 @@
         -Server
     }
 
+    # Never expose internal admin hot-reload endpoint to external Internet traffic
+    handle /api/admin/* {
+        respond "Forbidden" 403
+    }
+
     reverse_proxy movie-serving-api:5000 {
         header_up X-Forwarded-For {remote_host}
         header_up X-Forwarded-Proto {scheme}

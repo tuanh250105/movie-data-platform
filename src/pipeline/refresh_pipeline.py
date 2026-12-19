@@ -150,7 +150,7 @@ def main():
     parser.add_argument("--engine", default="duckdb", choices=["pandas", "duckdb"])
     parser.add_argument("--crawl-target", type=int, default=0, help="Optional incremental crawl movie count (0 = skip crawl).")
     parser.add_argument("--reload-url", default="", help="Optional Serving API hot-reload URL (e.g. http://127.0.0.1:5000/api/admin/reload).")
-    parser.add_argument("--admin-token", default=os.getenv("ADMIN_API_TOKEN", ""))
+    parser.add_argument("--admin-token", default=os.getenv("ADMIN_RELOAD_TOKEN", "") or os.getenv("ADMIN_API_TOKEN", ""))
     parser.add_argument("--sandbox-dir", default="", help="Optional isolated sandbox root.")
     args = parser.parse_args()
     run_refresh(
