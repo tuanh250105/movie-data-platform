@@ -32,10 +32,13 @@ from sklearn.metrics import (
 )
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RAW_DIR = os.getenv("RAW_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
+RAW_DIR = os.getenv("RAW_DIR", os.getenv("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw")))
 SILVER_DIR = os.getenv("SILVER_DIR", os.path.join(PROJECT_ROOT, "data", "silver"))
 MODELS_DIR = os.getenv("MODELS_DIR", os.path.join(PROJECT_ROOT, "models"))
-SPLIT_IDS_PATH = os.path.join(PROJECT_ROOT, "tests", "baselines", "sentiment_split_ids.json")
+SPLIT_IDS_PATH = os.getenv(
+    "SPLIT_IDS_PATH",
+    os.path.join(PROJECT_ROOT, "tests", "baselines", "sentiment_split_ids.json"),
+)
 
 os.makedirs(MODELS_DIR, exist_ok=True)
 

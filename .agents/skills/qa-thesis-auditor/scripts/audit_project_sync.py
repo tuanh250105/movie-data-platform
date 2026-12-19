@@ -223,6 +223,33 @@ def main():
             for d in auto_drifts:
                 print(f"  [WARN] {d}")
 
+        # 6. Scan generated Word DOCX (paragraphs + all table cells) for forbidden stale strings
+        docx_rel = "docs/BAO_CAO_TIEN_DO_DATA_PLATFORM.docx"
+        docx_full = os.path.join(PROJECT_ROOT, docx_rel)
+        if os.path.exists(docx_full):
+            try:
+                import docx as _docx
+
+                d_obj = _docx.Document(docx_full)
+                chunks = [p.text for p in d_obj.paragraphs]
+                for tbl in d_obj.tables:
+                    for row in tbl.rows:
+                        for cell in row.cells:
+                            chunks.append(cell.text)
+                docx_text = "\n".join(chunks)
+                docx_stale = [s for s in FORBIDDEN_STALE_STRINGS if s in docx_text]
+                docx_missing = [s for s in required_strings if s not in docx_text]
+                if docx_stale:
+                    issues.append(f"[DOCX DRIFT] {docx_rel} contains forbidden stale string(s): {docx_stale}")
+                if docx_missing:
+                    issues.append(f"[DOCX DRIFT] {docx_rel} missing required facts.json string(s): {docx_missing}")
+                if not docx_stale and not docx_missing:
+                    print(f"  [OK]   {docx_rel}: Clean (0 stale strings across paragraphs & tables, all required facts present)")
+                else:
+                    print(f"  [WARN] {docx_rel}: stale={docx_stale}, missing={docx_missing}")
+            except ImportError:
+                print(f"  [SKIP] {docx_rel}: python-docx not installed")
+
     print("=" * 76)
     if issues:
         print(f"AUDIT RESULT: {len(issues)} ISSUE(S) FOUND:")

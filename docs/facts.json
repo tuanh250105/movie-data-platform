@@ -116,9 +116,13 @@
     "empty_soup_count": 0
   },
   "dataset_quality": {
+    "duplicate_titles_definition": "Exact match after trimming whitespace (title.str.strip(), case-sensitive). Case-insensitive normalization (title.str.strip().str.lower()) is also recorded below.",
     "duplicate_titles_count": 520,
     "duplicate_movies_affected": 1105,
     "duplicate_movies_pct": 6.96,
+    "duplicate_titles_case_insensitive_count": 524,
+    "duplicate_movies_case_insensitive_affected": 1115,
+    "duplicate_movies_case_insensitive_pct": 7.03,
     "empty_keywords_count": 1128,
     "empty_keywords_pct": 7.11,
     "popularity_ge_100_count": 136,

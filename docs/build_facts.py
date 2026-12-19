@@ -83,6 +83,8 @@ def build_facts() -> dict:
     df_gold = pd.read_parquet(os.path.join(PROJECT_ROOT, "data", "gold", "gold_movies_features.parquet"))
     title_counts = df_gold["title"].fillna("").astype(str).str.strip().value_counts()
     dup_titles = title_counts[title_counts > 1]
+    title_counts_ci = df_gold["title"].fillna("").astype(str).str.strip().str.lower().value_counts()
+    dup_titles_ci = title_counts_ci[title_counts_ci > 1]
     empty_kw = int((df_gold["keywords_clean"].fillna("").astype(str).str.strip() == "").sum())
     pop_ge_100 = int((pd.to_numeric(df_gold["popularity"], errors="coerce") >= 100.0).sum())
 
@@ -181,9 +183,16 @@ def build_facts() -> dict:
             "empty_soup_count": gold["checks"]["metadata_soup_quality"]["empty_soup_count"],
         },
         "dataset_quality": {
+            "duplicate_titles_definition": (
+                "Exact match after trimming whitespace (title.str.strip(), case-sensitive). "
+                "Case-insensitive normalization (title.str.strip().str.lower()) is also recorded below."
+            ),
             "duplicate_titles_count": int(len(dup_titles)),
             "duplicate_movies_affected": int(dup_titles.sum()),
             "duplicate_movies_pct": round(int(dup_titles.sum()) / len(df_gold) * 100.0, 2),
+            "duplicate_titles_case_insensitive_count": int(len(dup_titles_ci)),
+            "duplicate_movies_case_insensitive_affected": int(dup_titles_ci.sum()),
+            "duplicate_movies_case_insensitive_pct": round(int(dup_titles_ci.sum()) / len(df_gold) * 100.0, 2),
             "empty_keywords_count": empty_kw,
             "empty_keywords_pct": round(empty_kw / len(df_gold) * 100.0, 2),
             "popularity_ge_100_count": pop_ge_100,

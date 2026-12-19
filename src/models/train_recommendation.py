@@ -13,8 +13,8 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-GOLD_DIR = os.path.join(PROJECT_ROOT, "data", "gold")
-MODELS_DIR = os.path.join(PROJECT_ROOT, "models")
+GOLD_DIR = os.getenv("GOLD_DIR", os.path.join(PROJECT_ROOT, "data", "gold"))
+MODELS_DIR = os.getenv("MODELS_DIR", os.path.join(PROJECT_ROOT, "models"))
 
 os.makedirs(MODELS_DIR, exist_ok=True)
 

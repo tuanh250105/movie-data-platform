@@ -3,8 +3,9 @@ End-to-End Pipeline Orchestrator (Bronze Validate -> Silver -> Gold -> Train -> 
 Stops immediately on the first non-zero exit code. Does NOT crawl TMDb by default.
 
 Usage:
-    python run_pipeline.py                # Full ETL + ML training + validation
-    python run_pipeline.py --skip-train   # ETL & validation only (skip model retraining)
+    python run_pipeline.py                              # Full ETL + ML training + validation
+    python run_pipeline.py --skip-train                 # ETL & validation only
+    python run_pipeline.py --sandbox-dir data/sample_run  # Isolated run (never touches real data/ or models/)
 """
 
 import argparse
@@ -16,11 +17,11 @@ import time
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
-def run_step(label: str, script_rel: str) -> None:
+def run_step(label: str, script_rel: str, env: dict) -> None:
     script_path = os.path.join(PROJECT_ROOT, script_rel)
     print(f"\n{'=' * 72}\n[PIPELINE] {label} ({script_rel})\n{'=' * 72}", flush=True)
     t0 = time.perf_counter()
-    proc = subprocess.run([sys.executable, script_path], cwd=PROJECT_ROOT, check=False)
+    proc = subprocess.run([sys.executable, script_path], cwd=PROJECT_ROOT, env=env, check=False)
     elapsed = round(time.perf_counter() - t0, 2)
     if proc.returncode != 0:
         print(f"[PIPELINE FAILED] Step '{label}' exited with code {proc.returncode} after {elapsed}s.", flush=True)
@@ -35,7 +36,28 @@ def main():
         action="store_true",
         help="Skip recommender and sentiment model retraining.",
     )
+    parser.add_argument(
+        "--sandbox-dir",
+        type=str,
+        default="",
+        help=(
+            "Optional isolated root directory containing raw/ (Bronze). "
+            "Writes silver/, gold/, models/, and sentiment_split_ids.json strictly inside this directory "
+            "without touching production data/ or models/."
+        ),
+    )
     args = parser.parse_args()
+
+    env = os.environ.copy()
+    if args.sandbox_dir:
+        sb_root = os.path.abspath(args.sandbox_dir)
+        env["BRONZE_DIR"] = os.path.join(sb_root, "raw")
+        env["RAW_DIR"] = os.path.join(sb_root, "raw")
+        env["SILVER_DIR"] = os.path.join(sb_root, "silver")
+        env["GOLD_DIR"] = os.path.join(sb_root, "gold")
+        env["MODELS_DIR"] = os.path.join(sb_root, "models")
+        env["SPLIT_IDS_PATH"] = os.path.join(sb_root, "sentiment_split_ids.json")
+        print(f"[PIPELINE] Isolated sandbox mode enabled: {sb_root}", flush=True)
 
     steps = [
         ("1/7 Validate Bronze", "src/ingestion/validate_bronze.py"),
@@ -52,7 +74,7 @@ def main():
 
     t_start = time.perf_counter()
     for label, script_rel in steps:
-        run_step(label, script_rel)
+        run_step(label, script_rel, env=env)
 
     total_sec = round(time.perf_counter() - t_start, 2)
     print(f"\n{'=' * 72}\nALL PIPELINE STEPS SUCCEEDED in {total_sec}s.\n{'=' * 72}", flush=True)
