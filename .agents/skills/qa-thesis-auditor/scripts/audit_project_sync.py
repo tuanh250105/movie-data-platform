@@ -1,16 +1,55 @@
 """
 Automated Cross-Layer & Thesis Documentation Auditor for TLCN Data Lakehouse Platform.
 Checks:
-1. Bronze, Silver, and Gold manifest status & cross-layer row-count parity.
-2. ML model artifacts existence and SLA metrics compliance.
-3. Documentation sync check across README.md and docs/*.md against manifest truth.
+1. Bronze, Silver, and Gold manifest status, 5-table movie parity, Silver rated+unlabeled integrity, Gold 20 columns.
+2. Timestamp ordering across layers: Bronze <= Silver <= Gold <= Sentiment model.
+3. Sentiment clean_test / full_test metrics and 4 regression SLA guardrails.
+4. Forbidden stale strings & required strings derived from docs/facts.json across README.md and docs/*.md.
+5. Exact-match verification of all <!-- AUTO:BEGIN ... --> / <!-- AUTO:END ... --> blocks via docs/sync_docs.py.
 """
 
 import json
 import os
 import sys
+from datetime import datetime, timezone
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+DOCS_DIR = os.path.join(PROJECT_ROOT, "docs")
+if DOCS_DIR not in sys.path:
+    sys.path.insert(0, DOCS_DIR)
+
+from sync_docs import fmt_int, fmt_dec, fmt_pct, sync_markdown_files
+
+FORBIDDEN_STALE_STRINGS = [
+    "15.049",
+    "15,049",
+    "15049",
+    "14.336",
+    "14.245",
+    "79,64",
+    "79.64",
+    "80,37",
+    "80.37",
+    "85,78",
+    "85.78",
+    "0,8973",
+    "0.8973",
+    "0,8989",
+    "0.8989",
+    "0.80 Sim",
+    "0,80 Sim",
+    "21 thuộc tính",
+    "Superset",
+    "Exponential Backoff",
+    "0.25s",
+    "King & Zeng",
+]
+
+DOC_FILES = [
+    "README.md",
+    "docs/THIET_KE_KY_THUAT_KHOA_LUAN.md",
+    "docs/BAO_CAO_TIEN_DO_DATA_PLATFORM.md",
+]
 
 
 def load_json(rel_path: str):
@@ -21,15 +60,29 @@ def load_json(rel_path: str):
         return json.load(f)
 
 
+def safe_int_str(val) -> str:
+    return f"{int(val):,}" if isinstance(val, (int, float)) and not isinstance(val, bool) else "N/A"
+
+
+def parse_iso_utc(ts_str):
+    if not ts_str or not isinstance(ts_str, str):
+        return None
+    try:
+        return datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
 def main():
-    print("=" * 72)
-    print("TLCN DATA LAKEHOUSE - E2E MANIFEST & DOCUMENTATION AUDIT")
-    print("=" * 72)
+    print("=" * 76)
+    print("TLCN DATA LAKEHOUSE - E2E MANIFEST, FACTS & DOCUMENTATION AUDIT")
+    print("=" * 76)
 
     bronze = load_json("data/raw/bronze_manifest.json")
     silver = load_json("data/silver/silver_manifest.json")
     gold = load_json("data/gold/gold_manifest.json")
     sentiment = load_json("models/sentiment_metrics.json")
+    facts = load_json("docs/facts.json")
 
     issues = []
 
@@ -39,60 +92,138 @@ def main():
         issues.append("[CRITICAL] silver_manifest.json missing or status != SUCCESS")
     if not gold or gold.get("status") != "SUCCESS":
         issues.append("[CRITICAL] gold_manifest.json missing or status != SUCCESS")
+    if not sentiment:
+        issues.append("[CRITICAL] models/sentiment_metrics.json missing")
+    if not facts:
+        issues.append("[CRITICAL] docs/facts.json missing")
 
+    # 1. Cross-layer parity & structural invariants
     if bronze and silver and gold:
-        b_movies = next((t["row_count"] for t in bronze["tables"] if t["table_name"] == "movies_metadata"), None)
-        b_reviews = next((t["row_count"] for t in bronze["tables"] if t["table_name"] == "reviews"), None)
-        s_movies = next((t["row_count"] for t in silver["tables"] if t["table_name"] == "silver_movies"), None)
-        s_reviews = next((t["row_count"] for t in silver["tables"] if t["table_name"] == "silver_reviews"), None)
-        g_movies = gold.get("feature_store", {}).get("row_count")
+        b_tables = {t["table_name"]: t for t in bronze.get("tables", [])}
+        movie_5 = ["movies_metadata", "credits", "keywords", "links", "ratings"]
+        b_5_counts = {name: (b_tables.get(name) or {}).get("row_count") for name in movie_5}
+        if len(set(b_5_counts.values())) != 1 or None in b_5_counts.values():
+            issues.append(f"[PARITY ERROR] Bronze 5 movie tables mismatch: {b_5_counts}")
 
-        print(f"[Manifest Truth] Movies Row Count : Bronze={b_movies:,} | Silver={s_movies:,} | Gold={g_movies:,}")
-        print(f"[Manifest Truth] Reviews Row Count: Bronze={b_reviews:,} | Silver={s_reviews:,}")
+        b_movies = b_5_counts["movies_metadata"]
+        b_reviews = (b_tables.get("reviews") or {}).get("row_count")
+
+        s_tables = {t["table_name"]: t for t in silver.get("tables", [])}
+        s_movies = (s_tables.get("silver_movies") or {}).get("row_count")
+        s_reviews = (s_tables.get("silver_reviews") or {}).get("row_count")
+
+        g_fs = gold.get("feature_store", {})
+        g_movies = g_fs.get("row_count")
+        g_cols = g_fs.get("col_count")
+
+        print(
+            f"[Manifest Truth] Movies Row Count : Bronze={safe_int_str(b_movies)} | "
+            f"Silver={safe_int_str(s_movies)} | Gold={safe_int_str(g_movies)} (Gold cols={g_cols})"
+        )
+        print(
+            f"[Manifest Truth] Reviews Row Count: Bronze={safe_int_str(b_reviews)} | "
+            f"Silver={safe_int_str(s_reviews)}"
+        )
 
         if not (b_movies == s_movies == g_movies):
-            issues.append(f"[PARITY ERROR] Movie row count mismatch across layers: Bronze={b_movies}, Silver={s_movies}, Gold={g_movies}")
+            issues.append(
+                f"[PARITY ERROR] Movie row count mismatch across layers: "
+                f"Bronze={b_movies}, Silver={s_movies}, Gold={g_movies}"
+            )
         if b_reviews != s_reviews:
             issues.append(f"[PARITY ERROR] Review row count mismatch: Bronze={b_reviews}, Silver={s_reviews}")
+        if g_cols != 20:
+            issues.append(f"[SCHEMA ERROR] Gold feature_store col_count={g_cols} (expected 20)")
 
-        if sentiment:
-            acc = sentiment.get("accuracy", 0)
-            macro_f1 = sentiment.get("macro_f1", 0)
-            roc_auc = sentiment.get("roc_auc", 0)
-            total_rev = sentiment.get("total_reviews", 0)
-            print(
-                f"[ML Metrics]     Sentiment Model  : clean_reviews={total_rev:,} | "
-                f"Acc={acc*100:.2f}% | Macro_F1={macro_f1*100:.2f}% | ROC_AUC={roc_auc:.4f}"
+        # Silver rated + unlabeled == total
+        rev_chk = (silver.get("checks") or {}).get("reviews_rating_integrity") or {}
+        s_rated = rev_chk.get("rated_reviews_count")
+        s_unlabeled = rev_chk.get("unrated_reviews_count")
+        s_total = rev_chk.get("total_reviews")
+        if None in (s_rated, s_unlabeled, s_total) or (s_rated + s_unlabeled != s_total):
+            issues.append(
+                f"[SILVER INTEGRITY] rated ({s_rated}) + unlabeled ({s_unlabeled}) != total ({s_total})"
             )
 
-        # Check docs for stale numbers vs manifest numbers
-        expected_movie_str_dot = f"{g_movies:,}".replace(",", ".")
-        expected_movie_str_comma = f"{g_movies:,}"
-        doc_files = [
-            "README.md",
-            "docs/THIET_KE_KY_THUAT_KHOA_LUAN.md",
-            "docs/BAO_CAO_TIEN_DO_DATA_PLATFORM.md",
-        ]
-        print("-" * 72)
-        print("DOCUMENTATION SYNC CHECK:")
-        for rel_doc in doc_files:
+        # 2. Timestamp ordering: Bronze <= Silver <= Gold
+        ts_b = parse_iso_utc(bronze.get("timestamp"))
+        ts_s = parse_iso_utc(silver.get("timestamp"))
+        ts_g = parse_iso_utc(gold.get("timestamp"))
+        sent_path = os.path.join(PROJECT_ROOT, "models", "sentiment_pipeline.joblib")
+        ts_m = datetime.fromtimestamp(os.path.getmtime(sent_path), tz=timezone.utc) if os.path.exists(sent_path) else None
+
+        print(
+            f"[Timestamps UTC] Bronze={bronze.get('timestamp')} | Silver={silver.get('timestamp')} | "
+            f"Gold={gold.get('timestamp')}"
+        )
+        if ts_b and ts_s and ts_b > ts_s:
+            issues.append(f"[STALE LAYER] Bronze ({bronze.get('timestamp')}) is newer than Silver ({silver.get('timestamp')})")
+        if ts_s and ts_g and ts_s > ts_g:
+            issues.append(f"[STALE LAYER] Silver ({silver.get('timestamp')}) is newer than Gold ({gold.get('timestamp')})")
+        if ts_m and ts_g and ts_m > ts_g:
+            issues.append(f"[STALE LAYER] Sentiment model ({ts_m.isoformat()}) is newer than Gold manifest ({gold.get('timestamp')})")
+
+    # 3. Sentiment clean_test & full_test verification
+    if sentiment:
+        clean_t = sentiment.get("clean_test")
+        full_t = sentiment.get("full_test")
+        if not isinstance(clean_t, dict) or not isinstance(full_t, dict):
+            issues.append("[SENTIMENT SCHEMA] sentiment_metrics.json missing 'clean_test' or 'full_test' blocks")
+        else:
+            acc = clean_t.get("accuracy")
+            bal_acc = clean_t.get("balanced_accuracy")
+            macro_f1 = clean_t.get("macro_f1")
+            roc_auc = clean_t.get("roc_auc")
+            print(
+                f"[ML Metrics]     Sentiment ({sentiment.get('variant_name')}) Clean Test ({safe_int_str(clean_t.get('samples'))}): "
+                f"Acc={acc*100:.2f}% | BalAcc={bal_acc*100:.2f}% | MacroF1={macro_f1*100:.2f}% | ROC-AUC={roc_auc:.4f}"
+            )
+            sla_floors = {"accuracy": 0.83, "balanced_accuracy": 0.79, "macro_f1": 0.78, "roc_auc": 0.89}
+            for k, floor in sla_floors.items():
+                v = clean_t.get(k)
+                if v is None or float(v) < floor:
+                    issues.append(f"[SLA VIOLATION] Sentiment clean_test.{k}={v} < {floor}")
+
+    # 4. Documentation Forbidden Stale Strings & Required Strings from docs/facts.json
+    if facts:
+        req_movies = fmt_int(facts["gold"]["row_count"])
+        req_f1 = fmt_pct(facts["sentiment"]["clean_test"]["macro_f1"], True)
+        req_auc = fmt_dec(facts["sentiment"]["clean_test"]["roc_auc"], 4)
+        required_strings = [req_movies, req_f1, req_auc]
+
+        print("-" * 76)
+        print("DOCUMENTATION SYNC CHECK (FORBIDDEN STALE + REQUIRED FACTS):")
+        for rel_doc in DOC_FILES:
             full_doc = os.path.join(PROJECT_ROOT, rel_doc)
             if not os.path.exists(full_doc):
                 issues.append(f"[DOC MISSING] {rel_doc} not found")
                 continue
             with open(full_doc, "r", encoding="utf-8") as f:
                 content = f.read()
-            has_latest = (expected_movie_str_dot in content) or (expected_movie_str_comma in content) or (str(g_movies) in content)
-            has_stale_15049 = ("15.049" in content) or ("15,049" in content) or ("15049" in content)
-            if has_stale_15049 or not has_latest:
-                issues.append(
-                    f"[DOC DRIFT] {rel_doc} contains outdated dataset metrics (e.g. 15.049 instead of {expected_movie_str_dot})"
-                )
-                print(f"  [WARN] {rel_doc}: Outdated metrics detected (needs sync to {expected_movie_str_dot})")
-            else:
-                print(f"  [OK]   {rel_doc}: Synchronized with manifest ({expected_movie_str_dot} movies)")
 
-    print("=" * 72)
+            found_stale = [s for s in FORBIDDEN_STALE_STRINGS if s in content]
+            missing_req = [s for s in required_strings if s not in content]
+
+            if found_stale:
+                issues.append(f"[DOC DRIFT] {rel_doc} contains forbidden stale string(s): {found_stale}")
+            if missing_req:
+                issues.append(f"[DOC DRIFT] {rel_doc} missing required facts.json string(s): {missing_req}")
+            if not found_stale and not missing_req:
+                print(f"  [OK]   {rel_doc}: Clean (0 stale strings, all required facts present)")
+            else:
+                print(f"  [WARN] {rel_doc}: stale={found_stale}, missing={missing_req}")
+
+        # 5. Exact-match verification of all AUTO:BEGIN / AUTO:END blocks
+        _, auto_drifts = sync_markdown_files(write=False)
+        for d in auto_drifts:
+            issues.append(d)
+        if not auto_drifts:
+            print("  [OK]   All <!-- AUTO:BEGIN/END --> blocks match docs/facts.json byte-for-byte")
+        else:
+            for d in auto_drifts:
+                print(f"  [WARN] {d}")
+
+    print("=" * 76)
     if issues:
         print(f"AUDIT RESULT: {len(issues)} ISSUE(S) FOUND:")
         for idx, issue in enumerate(issues, 1):

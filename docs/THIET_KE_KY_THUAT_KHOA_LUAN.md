@@ -12,50 +12,55 @@
 
 Hệ thống được thiết kế theo kiến trúc hồ dữ liệu hiện đại (Data Lakehouse) dựa trên nguyên lý Medallion Architecture gồm ba phân tầng kế thừa đơn hướng:
 - **Tầng Bronze (Raw Layer)**: Lưu trữ trung thực dữ liệu gốc thu thập từ nguồn ngoài, hoạt động theo nguyên tắc ghi nối tiếp (Append-only) và kiểm soát cấu trúc (Schema Guard).
-- **Tầng Silver (Cleaned & Standardized Layer)**: Dữ liệu được làm sạch, khử trùng lặp theo khóa chính, chuẩn hóa kiểu dữ liệu nguyên thủy, phẳng hóa các trường cấu trúc phức tạp (JSON) và nén thành các bảng Parquet.
-- **Tầng Gold (Curated & Feature Store Layer)**: Dữ liệu được tổng hợp đa thuộc tính, chuẩn hóa phục vụ trực tiếp cho các mô hình học máy (Feature Store) và các bảng tổng hợp nghiệp vụ (Aggregated Marts).
+- **Tầng Silver (Cleaned & Standardized Layer)**: Dữ liệu được làm sạch, khử trùng lặp theo khóa chính, chuẩn hóa kiểu dữ liệu nguyên thủy, phẳng hóa các trường cấu trúc phức tạp (JSON), gắn nhãn `unlabeled` cho bài đánh giá thiếu điểm và nén thành các bảng Parquet Snappy.
+- **Tầng Gold (Curated & Feature Store Layer)**: Dữ liệu được tổng hợp đa thuộc tính thành Feature Store phục vụ trực tiếp cho các mô hình học máy *(các bảng tổng hợp nghiệp vụ Aggregated Marts là hướng mở rộng cho giai đoạn tiếp theo)*.
 
 ### 1.2. Tầng Nạp Dữ liệu Thô (Bronze Ingestion Layer)
 
 Module thu thập dữ liệu đặt tại `src/ingestion/tmdb_crawler.py` kết nối với TMDb REST API thông qua bộ điều hợp an toàn `src/ingestion/tmdb_client.py`:
-1. **Cơ chế điều tiết lưu lượng (Rate Limiter)**: Thiết lập khoảng nghỉ an toàn $0.08$ giây giữa các request kết hợp cơ chế thử lại lu số mũ (Exponential Backoff) và phản hồi mã trạng thái HTTP 429 (`Retry-After`), đảm bảo không vi phạm chính sách của nhà cung cấp API.
-2. **Cơ chế phân bổ ngân sách thời gian công bằng (Fair-Share Time Budgeting)**: Quá trình cào theo chế độ toàn diện (`--mode all`) chia đều giới hạn thời gian cho 5 phân luồng chính:
-   - Thể loại chính thức (19 Movie Genres).
-   - Từ khóa chủ đề chuyên sâu (11 Curated Thematic Keywords).
-   - Đa dạng điện ảnh khu vực (10 Regional & World Cinema: Việt Nam, Hàn Quốc, Nhật Bản, Ấn Độ, Pháp, Tây Ban Nha, Trung Quốc, Đức, Ý, Thái Lan).
-   - Các thời kỳ điện ảnh (Classics 1970-1989, Modern 1990-2009, Contemporary 2010-2026).
-   - Luồng nền tảng (Popular, All-Time Classics, Weekly Trending, Hidden Gems, TV Series).
-3. **Bộ lọc chất lượng 4 lớp và ngưỡng thích ứng vùng miền (Adaptive Regional Filters)**:
-   - Phim Hollywood / tiếng Anh: Áp dụng điều kiện nghiêm ngặt (thời lượng $\ge 40$ phút và số lượt bình chọn $\ge 500$) để loại bỏ phim rác.
-   - Phim điện ảnh khu vực / phi tiếng Anh: Áp dụng ngưỡng nới lỏng linh hoạt (thời lượng $\ge 30$ phút; số lượt bình chọn $\ge 3$ cho phim Việt Nam, $\ge 15$ cho Nhật Bản/Hàn Quốc/Ấn Độ, $\ge 20$ cho châu Âu) nhằm đảm bảo thu nạp đầy đủ các tác phẩm điện ảnh tiêu biểu mà không bị thiên kiến áp đảo bởi phim thương mại Mỹ.
+1. **Cơ chế điều tiết lưu lượng và thử lại (`tmdb_client.py`)**: Thiết lập khoảng nghỉ `delay_sec = 0,08` giây giữa các request. Khi gặp mã trạng thái HTTP `429`, hệ thống đọc header `Retry-After` (mặc định 2 giây) để tạm dừng; khi gặp lỗi máy chủ `5xx` hoặc lỗi mạng, hệ thống lùi tuyến tính (`delay_sec × attempt`) theo tham số `retries` cấu hình được (mặc định `timeout=10s, retries=3` cho crawler; `timeout=5s, retries=1` cho Fast-Path); với mã lỗi `401` hoặc `404`, hệ thống không thử lại và trả về rỗng. Mọi thông điệp log đều đi qua `sanitize_log_message()` để thay `TMDB_API_KEY` bằng `***`.
+2. **Kiến trúc thu thập đa nguồn (`--mode all`)**: Kết hợp **4 nhóm phân loại chính** và **6 luồng nền tảng**:
+   - *4 nhóm phân loại chính*: 19 Movie Genres (`genres`), 11 Curated Thematic Keywords (`keywords`), 10 Regional & World Cinema (`regions` — Việt Nam, Hàn Quốc, Nhật Bản, Ấn Độ, Pháp, Tây Ban Nha, Trung Quốc, Đức, Ý, Thái Lan với ngưỡng `vote_count.gte` riêng ở bước truy vấn `/discover/movie`: 3 cho Việt Nam, 15 cho Nhật/Hàn/Ấn, 20 cho châu Âu), và 3 thời kỳ điện ảnh (`eras`: Classics 1970–1989, Modern 1990–2009, Contemporary 2010–2026).
+   - *6 luồng nền tảng (`streams`)*: Popular Movies, All-Time Classics, Weekly Trending, Cult Classics & Hidden Gems, Dedicated Japanese Anime, và TV Series.
+3. **Bộ lọc chất lượng thích ứng trong `process_movie_item()`**:
+   - Phim tiếng Anh (`lang == "en"`): Loại bỏ nếu `runtime < 40` **và** `vote_count < 500` (tức giữ lại nếu thời lượng $\ge 40$ phút **hoặc** số lượt bình chọn $\ge 500$).
+   - Phim phi tiếng Anh (`lang != "en"`): Loại bỏ nếu `runtime < 30` **và** `vote_count < 5` (tức giữ lại nếu thời lượng $\ge 30$ phút **hoặc** số lượt bình chọn $\ge 5$), kết hợp với ngưỡng `vote_min` theo vùng ở bước truy vấn `/discover/movie` nhằm bảo tồn điện ảnh khu vực.
 4. **Cơ chế chống trùng lặp nối tiếp (Incremental Preloading)**: Khởi tạo bảng băm trong bộ nhớ (`seen_ids`) nạp toàn bộ mã định danh đã tồn tại trên đĩa, giúp kiểm tra trùng lặp với độ phức tạp $O(1)$.
-5. **Kiểm soát cấu trúc bảng (Schema Guard)**: Hàm `append_dict_to_csv` thực hiện so khớp danh sách cột tiêu đề trước mỗi lượt ghi nối tiếp, lập tức từ chối và cảnh báo ngoại lệ nếu phát hiện trôi lệch lược đồ (Schema Drift).
-6. **Thống kê hồ dữ liệu Bronze**: Tổng cộng **93.973 bản ghi thô** được bảo toàn trên 6 bảng dữ liệu, đồng bộ song song ở hai định dạng Parquet Snappy và CSV với các số liệu kích thước chính xác trên đĩa:
+5. **Kiểm soát cấu trúc bảng (Schema Guard — `bronze_schema.py`)**: Hàm `append_dict_to_csv` so khớp danh sách cột tiêu đề trước mỗi lượt ghi nối tiếp; đồng thời khi bài đánh giá từ TMDb không có `author_details.rating`, `build_bronze_rows()` ghi `rating = ""` và `sentiment = ""` (không gán mặc định `7.0`/`positive`).
+
+<!-- AUTO:BEGIN THIET_KE_BRONZE_STATS -->
+6. **Thống kê hồ dữ liệu Bronze**: Tổng cộng **93.973 bản ghi thô** được bảo toàn trên 6 bảng dữ liệu, đồng bộ song song ở hai định dạng Parquet Snappy và CSV với các số liệu chính xác trên đĩa (`data/raw/bronze_manifest.json`):
    - `movies_metadata`: 15.871 bản ghi, 21 cột (6.696,36 KB Parquet / 17.830,15 KB CSV).
    - `credits`: 15.871 bản ghi, 3 cột (19.557,09 KB Parquet / 66.394,05 KB CSV).
    - `keywords`: 15.871 bản ghi, 2 cột (1.994,31 KB Parquet / 6.475,51 KB CSV).
-   - `links`: 15.871 bản ghi, 3 cột (314,78 KB Parquet / 339,32 KB CSV).
-   - `ratings`: 15.871 bản ghi, 4 cột (142,71 KB Parquet / 402,49 KB CSV).
-   - `reviews`: 14.618 bản ghi, 6 cột (13.832,02 KB Parquet / 21.591,35 KB CSV).
-   - **Tổng dung lượng lưu trữ**: Parquet đạt 42.537,27 KB (~41,54 MB); CSV đạt 113.032,87 KB (~110,38 MB). Định dạng Parquet nén Snappy giúp tiết kiệm 62,37% dung lượng đĩa so với định dạng văn bản CSV thuần.
+   - `links`: 15.871 bản ghi, 3 cột (314,78 KB Parquet / 339,32 KB CSV) *(dữ liệu giả lập tương thích lược đồ MovieLens)*.
+   - `ratings`: 15.871 bản ghi, 4 cột (142,71 KB Parquet / 402,49 KB CSV) *(dữ liệu giả lập, không dùng ở Silver/Gold)*.
+   - `reviews`: 14.618 bản ghi, 6 cột (13.831,14 KB Parquet / 21.591,35 KB CSV).
+   - **Tổng dung lượng lưu trữ**: Parquet đạt **42.536,39 KB** (~41,54 MB); CSV đạt **113.032,87 KB** (~110,38 MB). Định dạng Parquet nén Snappy giúp tiết kiệm **62,37%** dung lượng đĩa so với CSV thuần.
+<!-- AUTO:END THIET_KE_BRONZE_STATS -->
+
 7. **Chiến lược Lưu trữ Song song CSV và Parquet (Dual-Storage Strategy)**:
-   - **Vai trò định dạng CSV (Write-Optimized Storage)**: Tầng Bronze đóng vai trò vùng tiếp nhận nạp liệu thô liên tục (Raw Ingestion). Định dạng CSV dạng văn bản thuần được lựa chọn nhằm phục vụ cơ chế ghi nối tiếp đơn hướng (Append-only) với chi phí thấp nhất. Khi crawler thu thập từng mẻ dữ liệu hoặc khi endpoint Fast-Path kích hoạt cơ chế ghi vi mô (Slow-Path Micro-Ingestion), dữ liệu mới được nối trực tiếp vào cuối tệp mà không cần đọc toàn bộ bảng vào bộ nhớ RAM. CSV bảo toàn nguyên bản dữ liệu gốc, phục vụ đối soát và kiểm toán nguồn.
-   - **Vai trò định dạng Parquet (Read-Optimized Mirror)**: Các tệp CSV thô chứa các trường văn bản và cấu trúc mảng JSON lồng nhau lớn (tiêu biểu như `credits.csv` dung lượng 66.394,05 KB). Việc phân tích cú pháp chuỗi CSV ở quy mô lớn tiêu tốn CPU và tiềm ẩn rủi ro lỗi định dạng ngắt dòng. Do đó, hệ thống bổ sung cơ chế đồng bộ tự động sang định dạng Parquet nén Snappy tại cuối mỗi phiên nạp hoặc khi kiểm toán qua `src/ingestion/validate_bronze.py`. Cấu trúc dạng cột (Columnar) của Parquet lưu sẵn lược đồ dữ liệu và thống kê khối, giúp tăng tốc độ đọc I/O từ 5 đến 10 lần khi nạp vào quy trình biến đổi tầng Silver.
+   - **Vai trò định dạng CSV (Write-Optimized Storage)**: Phục vụ cơ chế ghi nối tiếp đơn hướng (Append-only) cho cả batch crawler và Slow-Path Micro-Ingestion mà không phải đọc toàn bộ bảng vào RAM.
+   - **Vai trò định dạng Parquet (Read-Optimized Mirror)**: Tự động đồng bộ từ CSV sang Parquet nén Snappy qua `src/ingestion/bronze_sync.py` và `src/ingestion/validate_bronze.py`, lưu sẵn lược đồ dạng cột và tăng tốc đọc I/O cho tầng Silver.
 
 ### 1.3. Tầng Làm sạch và Chuẩn hóa (Silver Cleansing Layer)
 
-Quy trình ETL tại `src/pipeline/transform_silver.py` chuyển đổi dữ liệu thô sang 4 bảng sạch đạt chuẩn phân tích:
-1. **Khử trùng lặp bản ghi**: Loại bỏ toàn bộ các bản ghi trùng khóa chính (`drop_duplicates(subset=['id'])` cho phim và `subset=['review_id']` cho bài đánh giá), đạt tỷ lệ trùng lặp 0.0%.
-2. **Ép kiểu dữ liệu và xử lý ngắt dòng**: Chuyển đổi định dạng ngày phát hành sang `YYYY-MM-DD`, ép kiểu số nguyên `Int64` cho ngân sách/doanh thu và số thực `Float64` cho điểm đánh giá. Chuẩn hóa biểu thức chính quy loại bỏ ký tự ngắt dòng bất thường (`\r\n`, `\n`) trong chuỗi tóm tắt kịch bản, ngăn ngừa lỗi tràn cột khi phân tích.
-3. **Phẳng hóa cấu trúc JSON (JSON Flattening)**: Sử dụng hàm phân rã an toàn để bóc tách các mảng JSON lồng nhau thành các trường văn bản phân cách bởi dấu phẩy: `genres_clean`, `top_cast_clean` (tối đa 10 diễn viên chính), `director_clean`, `writers_producers_clean`, và `keywords_clean`.
-4. **Làm sạch bài đánh giá**: Lọc bỏ các bài nhận xét rác dưới 10 từ, chuẩn hóa nhãn cảm xúc nhị phân (`positive` nếu điểm đánh giá $\ge 6.0$, ngược lại là `negative`).
-5. **Ghi chú kiến trúc thực thi**: Thiết kế gốc của đề tài xây dựng module nguyên mẫu kết nối Apache Spark và Apache Iceberg (`src/pipeline/spark_session.py`) cho kịch bản cụm phân tán quy mô lớn. Trong phạm vi thực nghiệm môi trường cục bộ, toàn bộ pipeline được thực thi tối ưu hóa thông qua Pandas vector hóa kết hợp PyArrow nén Parquet Snappy, giúp loại bỏ hoàn toàn chi phí khởi động cụm máy ảo JVM mà vẫn đảm bảo tính toàn vẹn và cấu trúc bảng của hồ dữ liệu.
+Quy trình ETL tại `src/pipeline/transform_silver.py` chuyển đổi dữ liệu thô sang 4 bảng sạch (ghi nguyên tử qua `.tmp` + `os.replace`):
+1. **Khử trùng lặp bản ghi**: Chuẩn hóa kiểu khóa chính `id` (Int64) và `review_id` trước khi `drop_duplicates()`, đạt tỷ lệ trùng lặp `0,0%` và đảm bảo toàn vẹn khóa ngoại `0` bài đánh giá mồ côi.
+2. **Ép kiểu dữ liệu và xử lý ngắt dòng**: Ép `id` về `Int64`, các trường số thực (`budget`, `revenue`, `runtime`, `popularity`, `vote_average`, `rating`) về `float64`, và chuẩn hóa ngày phát hành `YYYY-MM-DD`. Loại bỏ ký tự ngắt dòng (`\r\n`, `\n`) trong chuỗi văn bản bằng Regex để tương thích an toàn với công cụ BI (Power BI Desktop).
+3. **Phẳng hóa cấu trúc JSON (JSON Flattening)**: Bóc tách an toàn các mảng JSON lồng nhau thành chuỗi phân cách dấu phẩy: `genres_clean`, `top_cast_clean` (tối đa 10 diễn viên chính), `director_clean`, `writers_producers_clean`, `keywords_clean`, `production_companies_clean`, `production_countries_clean`.
+4. **Làm sạch và gắn cờ nhãn bài đánh giá (`silver_reviews.parquet`)**: Silver lọc bỏ bài nhận xét có độ dài ký tự `<= 20` ký tự (bộ lọc `word_count >= 10` từ được thực hiện ở bước huấn luyện `src/models/train_sentiment.py`). Kết hợp đối chiếu tệp cờ `data/raw/reviews_rating_flags.csv`, các bài đánh giá thiếu điểm người dùng (`rating` rỗng/`NaN` hoặc `rating_is_null == True`) được gán `has_user_rating = False`, `rating = NaN`, `sentiment_label = "unlabeled"` (**1.074** bài); **13.544** bài có điểm thực được gán `positive` (`10.300`, ~`76,0%`) nếu `rating >= 6,0` và `negative` (`3.244`, ~`24,0%`) nếu `rating < 6,0`.
+5. **Ghi chú kiến trúc thực thi**: Module `src/pipeline/spark_session.py` được thiết kế như cấu hình mở rộng cho Apache Spark/Iceberg ở quy mô cụm phân tán (chưa tích hợp vào luồng chạy chính). Trong môi trường cục bộ, toàn bộ pipeline chạy bằng Pandas vector hóa kết hợp PyArrow nén Parquet Snappy.
 
 ### 1.4. Tầng Đặc trưng và Tổng hợp (Gold Feature Store)
 
 1. **Hợp nhất đa bảng (Multi-source Feature Merge)**: Script `src/pipeline/build_gold.py` thực hiện phép nối trái (Left Join) giữa `silver_movies`, `silver_credits` và `silver_keywords` theo khóa chính `id`.
-2. **Quy mô Feature Store**: Bảng đặc trưng `gold_movies_features.parquet` chứa chính xác **15.871 bộ phim** và **21 thuộc tính**, dung lượng 15.633 KB, tỷ lệ rỗng của chuỗi đặc trưng đạt 0.0% (15.871/15.871 bản ghi có Metadata Soup hoàn chỉnh).
-3. **Quản trị dòng chảy dữ liệu (Data Lineage & Audit)**: Mỗi tầng đều tự động xuất tệp kê khai siêu dữ liệu kiểm toán độc lập (`data/raw/bronze_manifest.json`, `data/silver/silver_manifest.json`, `data/gold/gold_manifest.json`), ghi nhận dấu thời gian, số lượng bản ghi, dung lượng tệp và kết quả kiểm thử toàn vẹn.
+
+<!-- AUTO:BEGIN THIET_KE_GOLD_STATS -->
+2. **Quy mô Feature Store**: Bảng đặc trưng `gold_movies_features.parquet` chứa chính xác **15.871 bộ phim** và **20 thuộc tính**, dung lượng **15.171,94 KB** (~14,82 MB Parquet / 29,87 MB CSV, tiết kiệm 50,39%), tỷ lệ rỗng của `metadata_soup` đạt **0,0%** (15.871/15.871 bản ghi hợp lệ).
+<!-- AUTO:END THIET_KE_GOLD_STATS -->
+
+3. **Quản trị dòng chảy dữ liệu (Data Lineage & Audit)**: Mỗi tầng đều tự động xuất tệp manifest kiểm toán độc lập (`data/raw/bronze_manifest.json`, `data/silver/silver_manifest.json`, `data/gold/gold_manifest.json`) cùng nguồn số liệu tổng hợp `docs/facts.json` được kiểm tra tự động bởi `audit_project_sync.py`.
 
 ---
 
@@ -63,142 +68,139 @@ Quy trình ETL tại `src/pipeline/transform_silver.py` chuyển đổi dữ li�
 
 ### 2.1. Mô hình Gợi ý Phim theo Nội dung (Content-Based Recommendation Engine)
 
-Mô hình được xây dựng dựa trên nguyên lý không gian vector (Vector Space Model) và độ tương đồng Cosine giữa các thuộc tính đặc trưng của tác phẩm điện ảnh:
+Mô hình được xây dựng dựa trên không gian vector (Vector Space Model) và độ tương đồng Cosine giữa các thuộc tính đặc trưng của tác phẩm điện ảnh:
 
 #### A. Kỹ thuật Xây dựng 'Metadata Soup' Công thức V2 Tối ưu
-Để nắm bắt toàn diện phong cách điện ảnh, kịch bản và đội ngũ sản xuất, thuật toán áp dụng cơ chế nhân bản có trọng số (Weighted Repetition Heuristic):
 $$\text{Soup}(m) = (\text{Overview} \times 2) \cup (\text{Genres} \times 2) \cup (\text{Keywords} \times 3) \cup (\text{Director} \times 2) \cup \text{Top\_Cast} \cup \text{Writers\_Producers} \quad (1)$$
 
-Trong đó:
-- `Overview`: Nhân bản 2 lần nhằm định hình bối cảnh, tình huống truyện và chủ đề chính kịch bản.
-- `Genres_Clean`: Nhân bản 2 lần để giữ vững định hướng thể loại điện ảnh cốt lõi.
-- `Keywords_Clean`: Nhân bản 3 lần nhằm gia tăng trọng số cho các từ khóa mô-típ kịch bản chi tiết và phong cách nghệ thuật.
-- `Director_Clean`: Nhân bản 2 lần (giảm từ hệ số 3 ban đầu) nhằm cân bằng ảnh hưởng của tác giả, loại bỏ hiện tượng độc quyền đạo diễn.
-- `Top_Cast_Clean` và `Writers_Producers_Clean`: Trọng số 1 lần.
+- `Overview` ($\times 2$): định hình bối cảnh, tình huống truyện và chủ đề kịch bản.
+- `Genres_Clean` ($\times 2$): giữ vững định hướng thể loại cốt lõi.
+- `Keywords_Clean` ($\times 3$): nhấn mạnh mô-típ kịch bản chi tiết và phong cách nghệ thuật.
+- `Director_Clean` ($\times 2$, giảm từ hệ số 3 ban đầu): cân bằng ảnh hưởng đạo diễn.
+- `Top_Cast_Clean` và `Writers_Producers_Clean` ($\times 1$).
 
 #### B. Biểu diễn Không gian Vector bằng TF-IDF Dưới Tuyến tính
-Mô hình sử dụng `TfidfVectorizer` với 20.000 đặc trưng từ vựng, n-gram dải $(1, 2)$ và tần suất từ dưới tuyến tính (Sublinear TF Scaling):
+Sử dụng `TfidfVectorizer` với `20.000` đặc trưng từ vựng, n-gram dải $(1, 2)$, `min_df=2`, `sublinear_tf=True`:
 $$\text{TF}_{\text{sublinear}}(t, d) = 1 + \ln(\text{count}(t, d)) \quad \text{khi } \text{count}(t, d) > 0 \quad (2)$$
 $$\text{IDF}_{\text{smooth}}(t, D) = \ln\left(\frac{1 + |D|}{1 + |\{d \in D : t \in d\}|}\right) + 1 \quad (3)$$
-Vector đặc trưng của từng bộ phim $\mathbf{v}_d$ được chuẩn hóa Euclidean theo chuẩn $L_2$:
 $$\mathbf{v}_d = \frac{\mathbf{v}_d}{\|\mathbf{v}_d\|_2} = \frac{\mathbf{v}_d}{\sqrt{\sum_{t=1}^{V} (\text{TF-IDF}(t, d, D))^2}} \quad (4)$$
 
-#### C. Tối ưu hóa Bộ nhớ với Ma trận Thưa SciPy CSR Matrix
-Ma trận đặc trưng kích thước $(15.871 \times 20.000)$ được lưu trữ dưới cấu trúc nén Compressed Sparse Row (CSR Matrix) gồm ba mảng `data`, `indices`, `indptr`. Định dạng này chỉ tiêu tốn **7,50 MB RAM** (thay vì 2,4 GB nếu dùng ma trận dày đặc Dense Float64), cho phép thực hiện phép nhân vô hướng $\mathbf{v}_{\text{query}} \cdot \mathbf{M}^T$ trên toàn bộ 15.871 phim với độ trễ chỉ từ **15,7 đến 28,5 mili-giây**, đáp ứng hoàn hảo yêu cầu phục vụ thời gian thực.
+#### C. Bộ nhớ Ma trận Thưa SciPy CSR và Tối ưu Truy vấn
+
+<!-- AUTO:BEGIN THIET_KE_CSR_MEMORY -->
+Ma trận đặc trưng TF-IDF kích thước $(15.871 \times 20.000)$ có **982.996** phần tử khác 0 (mật độ 0,3097%), được lưu dưới cấu trúc nén Compressed Sparse Row (CSR Matrix) gồm ba mảng:
+- `data` (float64): **7,50 MiB**
+- `indices` (int32): **3,75 MiB**
+- `indptr` (int32): **0,061 MiB**
+- **Tổng dung lượng ma trận CSR $M$**: **11,31 MiB**, tiết kiệm **99,53%** so với ma trận dày đặc `float64` kích thước $N \times V$ (**2,36 GiB**). (Lưu ý: hệ thống không dựng ma trận tương đồng đầy đủ $N \times N$ kích thước $15.871^2$ vốn tốn **1,88 GiB**.)
+- **Tối ưu truy vấn thời gian thực**: Trong `__init__`, `MovieRecommender` tính sẵn chuyển vị CSR `_tfidf_T = tfidf_matrix.T.tocsr()` (**11,33 MiB**, không lưu vào tệp `.joblib`), đưa tổng RAM hai ma trận thưa lúc phục vụ lên ~**22,64 MiB**. Khi truy vấn, phép nhân thưa `tfidf_matrix[idx].dot(_tfidf_T)` kết hợp `np.argpartition` giảm độ trễ tính toán trung vị từ **30,9 ms** xuống **3,0 ms** (benchmark xen kẽ 200 lần, nhanh gấp **10,3×**); đo trong container Docker đạt **1,6 ms** tính toán (p95 **2,0 ms**) và **8,9 ms** toàn HTTP (p95 **12,1 ms**).
+<!-- AUTO:END THIET_KE_CSR_MEMORY -->
 
 #### D. Thuật toán Tái xếp hạng Tăng cường Chất lượng (Quality Re-ranking)
-Nhằm ngăn ngừa việc gợi ý các bộ phim chất lượng kém hoặc phim rác có nội dung trùng từ khóa, hệ thống áp dụng hàm tái xếp hạng đa mục tiêu với bộ trọng số an toàn mới:
 $$\text{FinalScore}(m_i) = 0,90 \cdot \text{CosineSim}(\mathbf{v}_q, \mathbf{v}_i) + 0,08 \cdot \text{NormRating}(m_i) + 0,02 \cdot \text{NormPop}(m_i) \quad (5)$$
-
-Trong đó:
-- $\text{NormRating}(m_i) = \text{clip}\left(\frac{\text{vote\_average}}{10.0}, 0.0, 1.0\right)$
-- $\text{NormPop}(m_i) = \text{clip}\left(\frac{\text{popularity}}{100.0}, 0.0, 1.0\right)$
-Hệ thống hỗ trợ song song hai chế độ: `sort_by='final'` (kết hợp chất lượng) và `sort_by='similarity'` (100% tương đồng nội dung thuần túy).
+với $\text{NormRating}(m_i) = \text{clip}(\text{vote\_average} / 10,0;\ 0,0;\ 1,0)$ và $\text{NormPop}(m_i) = \text{clip}(\text{popularity} / 100,0;\ 0,0;\ 1,0)$. Vector chất lượng `self._quality` được tính sẵn một lần trong `__init__`. Hệ thống hỗ trợ song song `sort_by='final'` và `sort_by='similarity'`.
 
 ---
 
-### 2.2. Mô hình Phân tích Cảm xúc Bài nhận xét Khán giả (Sentiment Analysis Classifier)
+### 2.2. Mô hình Phân tích Cảm xúc Bài nhận xét Khán giả (Sentiment Analysis Classifier — Biến thể B)
 
-#### A. Kiến trúc Mô hình Tuyến tính và Hàm Sigmoid
-Văn bản bài đánh giá được biến đổi qua bộ vector hóa TF-IDF (10.000 đặc trưng, n-gram $(1, 2)$, loại bỏ stopwords tiếng Anh) và đưa vào bộ phân loại hồi quy Logistic:
+#### A. Kiến trúc Mô hình Tuyến tính và Bảo toàn Từ Phủ định
+Văn bản bài đánh giá được vector hóa qua `TfidfVectorizer` (`10.000` đặc trưng, n-gram $(1, 2)$, `min_df=3`, `sublinear_tf=True`) với danh sách từ dừng là **từ dừng tiếng Anh của scikit-learn trừ 11 từ phủ định** (`not`, `no`, `never`, `nor`, `cannot`, `nothing`, `none`, `neither`, `nobody`, `nowhere`, `without`), sau đó đưa vào hồi quy Logistic:
 $$z = \mathbf{w}^T \mathbf{x} + b \quad (6)$$
 $$P(y = 1 \mid \mathbf{x}) = \sigma(z) = \frac{1}{1 + e^{-z}} \quad (7)$$
 
-#### B. Cơ chế Cân bằng Trọng số Tổn thất Nghịch đảo Tần suất Lớp
-Tập dữ liệu sạch gồm 14.524 bài đánh giá có phân bố tự nhiên mất cân bằng: 11.305 bài tích cực (77,8%) và 3.219 bài tiêu cực (22,2%), tương ứng tỷ lệ lệch xấp xỉ $3,5 : 1$. Để tránh việc mô hình bị thiên lệch về lớp đa số, thuật toán áp dụng cơ chế cân bằng trọng số tổn thất (`class_weight='balanced'`):
+#### B. Cân bằng Trọng số Lớp trên Tập Huấn luyện Sạch & Hàm Mất mát
+
+<!-- AUTO:BEGIN THIET_KE_SENTIMENT_METRICS -->
+Tập dữ liệu sau lọc độ dài `word_count >= 10` gồm **14.524** bài (`total_reviews`), chia phân tầng 80/20 (`random_state=42`) trước khi loại bỏ các mẫu thiếu điểm/không đáng tin (`843` mẫu ở tập train và `201` mẫu ở tập test sạch). Tập huấn luyện sạch còn **10.776** mẫu gồm **8.201** bài tích cực (**76,1%**) và **2.575** bài tiêu cực (**23,9%**). Trọng số cân bằng lớp (`class_weight='balanced'`):
 $$W_c = \frac{N_{\text{total}}}{2 \times N_c} \quad (8)$$
-$$\implies W_{\text{neg}} = \frac{11.619}{2 \times 2.577} \approx 2,254, \quad W_{\text{pos}} = \frac{11.619}{2 \times 9.042} \approx 0,642$$
+$$\implies W_{\text{neg}} = \frac{10.776}{2 \times 2.575} \approx 2,092, \quad W_{\text{pos}} = \frac{10.776}{2 \times 8.201} \approx 0,657$$
 
-Hàm mất mát Binary Cross-Entropy có trọng số kết hợp điều chuẩn $L_2$ được tối ưu hóa bằng giải thuật Quasi-Newton L-BFGS:
-$$\mathcal{L}(\mathbf{w}, b) = -\frac{1}{N} \sum_{i=1}^{N} \left[ W_1 y_i \ln(\sigma(z_i)) + W_0 (1 - y_i) \ln(1 - \sigma(z_i)) \right] + \frac{1}{2C} \|\mathbf{w}\|_2^2 \quad (9)$$
+Hàm mất mát Binary Cross-Entropy có trọng số kết hợp điều chuẩn $L_2$ (chuẩn hóa trung bình theo $N$, tương đương mục tiêu $\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_i L_i$ của scikit-learn chia cho $C \cdot N$) được tối ưu bằng giải thuật Quasi-Newton L-BFGS:
+$$\mathcal{L}(\mathbf{w}, b) = -\frac{1}{N} \sum_{i=1}^{N} \left[ W_1 y_i \ln(\sigma(z_i)) + W_0 (1 - y_i) \ln(1 - \sigma(z_i)) \right] + \frac{1}{2 C N} \|\mathbf{w}\|_2^2 \quad (9)$$
 
-#### C. Kết quả Nghiệm thu Định lượng trên Tập Kiểm thử Độc lập (2.905 Mẫu Test)
+#### C. Kết quả Nghiệm thu Định lượng — Biến thể B (Test sạch 2.704 mẫu, Test đầy đủ 2.905 mẫu, CV 5×3)
 
-| Chỉ số đo lường | Giá trị đạt được | Nhận xét chuyên môn |
-| :--- | :---: | :--- |
-| **Accuracy (Độ chính xác tổng thể)** | **85,78%** | Đo lường trên 2.905 bài đánh giá chưa từng thấy trong huấn luyện |
-| **Balanced Accuracy** | **81,93%** | Trung bình cộng độ nhạy giữa 2 lớp, phản ánh năng lực phân loại thực chất |
-| **Macro F1-Score** | **80,37%** | Trung bình không trọng số F1 giữa lớp tích cực và lớp tiêu cực |
-| **Weighted F1-Score** | **86,11%** | F1 có tính đến tỷ lệ phân bố mẫu tự nhiên |
-| **ROC-AUC Score** | **0,8989** | Khả năng phân tách ngưỡng xác suất tiệm cận mức xuất sắc 0.90 |
+| Chỉ số đo lường | Tập test sạch (chính, 2.704 mẫu) | Tập test đầy đủ (phụ, 2.905 mẫu) | CV 5 fold × 3 lần lặp (tập sạch) | Rào chắn hồi quy SLA |
+| :--- | :---: | :---: | :---: | :---: |
+| **Accuracy** | **85,39%** | 84,61% | `0,8513 ± 0,0066` | `>= 0,83` |
+| **Balanced Accuracy** | **81,23%** | 80,56% | `0,8182 ± 0,0075` | `>= 0,79` |
+| **Macro F1-Score** | **80,40%** | 78,87% | `0,8042 ± 0,0080` | `>= 0,78` |
+| **Weighted F1-Score** | **85,58%** | 85,00% | — | — |
+| **ROC-AUC Score** | **0,9061** | 0,8982 | `0,9086 ± 0,0042` | `>= 0,89` |
 
-**Chi tiết hiệu năng từng lớp trên tập kiểm thử:**
-- **Lớp Tiêu cực (Negative - thiểu số, 644 mẫu test)**: Precision = 0,6571; **Recall = 0,7500** (phát hiện chính xác 483 / 644 bài chê bai); F1-Score = 0,7005.
-- **Lớp Tích cực (Positive - đa số, 2.261 mẫu test)**: Precision = 0,9258; Recall = 0,8885 (bắt đúng 2.009 / 2.261 bài khen ngợi); F1-Score = 0,9068.
-- **Ma trận nhầm lẫn (Confusion Matrix)**: True Negative = 483; False Positive = 161; False Negative = 252; True Positive = 2.009.
-- **Dung lượng tệp mô hình**: Chỉ 187 KB đĩa cứng, tốc độ suy luận dưới 8 mili-giây.
+**Chi tiết hiệu năng từng lớp trên tập test sạch (2.704 mẫu):**
+- **Lớp Tiêu cực (Negative — 644 mẫu test)**: Precision = **67,9%** (`0,6791`); Recall = **73,3%** (`472/644`); F1-Score = **70,5%** (`0,7050`).
+- **Lớp Tích cực (Positive — 2.060 mẫu test)**: Precision = **91,4%** (`0,9144`); Recall = **89,2%** (`1.837/2.060`); F1-Score = **90,3%** (`0,9029`).
+- **Ma trận nhầm lẫn (Clean Test)**: `TN = 472`, `FP = 172` (tổng 644 âm), `FN = 223`, `TP = 1.837` (tổng 2.060 dương).
+- **Dung lượng tệp mô hình**: **189,54 KB** (`models/sentiment_pipeline.joblib`, `scikit-learn 1.9.1`).
+<!-- AUTO:END THIET_KE_SENTIMENT_METRICS -->
 
 ---
 
-### 2.3. Bốn Phát hiện Giới hạn Kỹ thuật Chuyên sâu (Technical Limitations)
+### 2.3. Phân tích Hạn chế Kỹ thuật và Hướng Phát triển (Technical Limitations)
 
-Quá trình kiểm thử tải nặng (stress-test) và kiểm toán hệ thống đã phát hiện 4 hạn chế mang tính khoa học sâu sắc:
+Quá trình kiểm toán và thực nghiệm trên toàn bộ 4 tầng đã ghi nhận các hạn chế trọng yếu sau:
 
-#### 1. Xung đột tựa đề (Title Collision) và Kiến trúc Chuẩn hóa Khóa chính
-Kiểm toán trên 15.871 bản ghi phát hiện **524 tựa đề bị trùng lặp**, tác động đến **1.115 bộ phim** (chiếm 7,03% hồ dữ liệu). Hiện tượng này xuất hiện do phim làm lại (remake), phim chuyển thể nhiều thời kỳ hoặc phim đa quốc gia trùng tên tiếng Anh (ví dụ: 5 phim *The Killer*, 5 phim *Gold*, 3 phim *The Housemaid*). Tra cứu bằng chuỗi tên phim thuần túy gây ra lỗi ghi đè chỉ mục (Overwriting Index Hazard), ví dụ bản phim *Parasite* 1982 từng ghi đè bản năm 2019 của Bong Joon-ho. Khóa luận giải quyết triệt để bằng việc chuẩn hóa khóa chính số nguyên `movie_id` duy nhất cho endpoint gợi ý, đồng thời tách riêng endpoint tìm kiếm làm lớp phân giải ứng viên.
-
-#### 2. Giới hạn Ngữ nghĩa của Mô hình n-gram Tuyến tính trước Ngữ cảnh Phức tạp
-Dù đạt độ chính xác 85,78% trên văn phong tự nhiên, mô hình cảm xúc giảm độ chính xác xuống 50% khi đối mặt với 10 câu kiểm thử đối kháng:
-- **Mỉa mai ẩn dụ (Metaphorical Sarcasm)**: Câu `"Truly an unforgettable experience, I could not stop looking at my watch every five minutes"` bị đoán nhầm sang Tích cực ($P = 0,6738$) vì các từ đơn mang trọng số dương cao (`unforgettable`, `experience`) lấn át ẩn dụ chê bai không có trong từ điển tiêu cực.
-- **Phủ định khoảng cách xa (Long-range Negation)**: Câu `"Not at all what I expected, and far from being a disappointment"` bị đoán nhầm sang Tiêu cực ($P = 0,8631$) do mô hình n-gram $(1, 2)$ không thể bắc cầu cú pháp từ `far from` tới `disappointment`.
-- **Cảm xúc hỗn hợp (Mixed Sentiment)**: Trong cấu trúc câu chuyển hướng "nhưng", mệnh đề chê bai mở đầu dễ lấn át nhận định khen ngợi ở phần kết.
-*Định hướng*: Khóa luận đề xuất nâng cấp lên mô hình Transformer ngữ cảnh sâu như RoBERTa và PhoBERT cho các nghiên cứu tiếp theo.
-
-#### 3. Sự Đánh Đổi giữa Tương đồng Nội dung và Thiên kiến Phổ biến Vùng miền (Indie/Regional Bias)
-Khi áp dụng tỷ lệ tái xếp hạng ban đầu ($0,80 \text{ Sim} + 0,15 \text{ Rating} + 0,05 \text{ Pop}$), hệ thống đã vô tình tái tạo lại chính thiên kiến ưu tiên Hollywood mà tầng Ingestion đã cố gắng khắc phục. Ví dụ: Khi truy vấn phim Việt Nam *Furie (Hai Phượng)*, bộ phim quốc tế *The Furious (2026)* dù tương đồng nội dung thấp hơn ($0,1730$) nhưng nhờ độ thịnh hành cao ($\text{popularity} = 75,15$) đã vượt qua *Furies (Thanh Sói - 2022)* ($0,2374$, $\text{popularity} = 2,19$) để chiếm vị trí số 1. Hệ thống đã xử lý dứt điểm bằng việc tinh chỉnh bộ trọng số an toàn sang $0,90 \text{ Sim} + 0,08 \text{ Rating} + 0,02 \text{ Pop}$, giúp *Thanh Sói* giữ vững vị trí số 1 tuyệt đối ($0,2701 > 0,2359$).
-
-#### 4. Hiện tượng Mù Tông màu và Thể loại phụ trong Không gian Vector Từ vựng (Sub-genre Tone Blindness)
-Khi truy vấn phim *Interstellar (2014)*, bộ phim hài Giáng sinh của Ý *Holiday on Mars (2020)* bị xếp ở vị trí số 1 (Similarity đạt $0,2675$, cao hơn cả các phim khoa học viễn tưởng nghiêm túc như *Passengers* hay *The Expanse*). Nguyên nhân do cả hai bộ phim chia sẻ các từ khóa hiếm có giá trị IDF rất cao (`wormhole`, `black hole`, `time travel`, `space station`) và thể loại `science fiction`. Mô hình TF-IDF từ vựng bề mặt không phân biệt được tông màu chính kịch sinh tồn vũ trụ nghiêm túc với phim hài nhảm. Đây là minh chứng thực nghiệm khẳng định sự cần thiết phải ứng dụng Dense Embeddings (Sentence-Transformers) để mã hóa sắc thái thể loại phụ trong tương lai.
+1. **Xung đột tựa đề (Title Collision)**: Kiểm toán trên `15.871` bộ phim phát hiện **520 tựa đề bị trùng lặp**, tác động đến **1.105 bộ phim** (`6,96%` kho dữ liệu), do phim làm lại hoặc trùng tên tiếng Anh (ví dụ: *Parasite* 1982 vs 2019). Chuẩn hóa khóa chính `movieId` số nguyên cho `/api/recommend/<int:movie_id>` và tách lớp tìm kiếm `/api/search` đã **loại bỏ rủi ro xung đột ở endpoint gợi ý**.
+2. **Giới hạn ngữ nghĩa của mô hình n-gram tuyến tính trước phủ định & mỉa mai**:
+   - Dù Biến thể B đạt `Macro F1 = 80,40%`, `ROC-AUC = 0,9061` trên tập test sạch (CV 5×3: `0,8042 ± 0,0080`), trên **7 kịch bản kiểm thử khó** (`tests/sentiment_scenarios.json`) mô hình chỉ đạt **3/7** (so với Baseline `2/7`), và trên **bộ 20 câu phủ định đơn giản** (`tests/negation_suite_20.json`) cả Baseline, A và B đều đạt **7/20** (`mean |P(pos) − 0,5| = 0,1752` ở Biến thể B).
+   - Giữ 11 từ phủ định giúp sửa đúng câu phủ định tiêu cực ngắn (như Câu 6 `"Not good at all, do not watch."` chuyển từ `P(pos)=0,9666` xuống `0,3115`, và nâng nhóm 10 câu phủ định âm từ `2/10` lên `5/10`), nhưng lại đẩy một số câu phủ định dương (như `"The pacing does not drag..."`, `"I have no complaints..."`) sang phía tiêu cực (giảm từ `5/10` xuống `2/10`) do các unigram `not`/`no`/`never` mang trọng số âm trong mô hình tuyến tính túi từ. Mô hình cũng không xử lý được mỉa mai ẩn dụ và phủ định khoảng cách xa. *Hướng phát triển*: nâng cấp lên Transformer ngữ cảnh sâu (RoBERTa / PhoBERT).
+3. **Thiên kiến phổ biến vùng miền (Indie/Regional Bias) & bão hòa `popularity/100`**:
+   - Với bộ trọng số an toàn `0,90/0,08/0,02`, khi truy vấn phim Việt Nam *Furie (2019)*, phần tiếp theo *Furies (2022)* (`sim=0,2374`, `pop=2,19`) giữ vững vị trí **#1** (`final=0,2701`) trước *The Furious (2026)* (`sim=0,1730`, `pop=75,15`, `final=0,2359`). Tuy nhiên phép chuẩn hóa `clip(popularity / 100, 0, 1)` bị bão hòa về `1,0` ở **136 phim** (`0,86%` kho dữ liệu).
+4. **Mù tông màu và thể loại phụ (Sub-genre Tone Blindness)**:
+   - Khi truy vấn *Interstellar (2014)*, phim hài Ý *Holiday on Mars (2020)* vẫn đứng **#1** (`sim=0,2675`) do chia sẻ từ khóa IDF cao (`wormhole`, `black hole`, `time travel`). Tương tự, với *Inception (2010)*, ba vị trí đầu là phim hoạt hình về giấc mơ (*Dreambuilders*, *Twice Upon a Time*, *Little Nemo*). Điều này khẳng định nhu cầu ứng dụng Dense Embeddings (Sentence-Transformers) trong tương lai.
+5. **Hạn chế dữ liệu, nhãn và phân chia tập kiểm thử**:
+   - Nhãn cảm xúc suy từ điểm người dùng theo ngưỡng `rating >= 6,0` (nhãn yếu, không phải gán nhãn thủ công); `1.074` bài đánh giá thiếu điểm phải đánh dấu `unlabeled` và loại khỏi huấn luyện.
+   - Tập train/test sentiment được chia phân tầng theo từng bài review, chưa chia nhóm theo `movieId` (có thể có chung tên phim/nhân vật giữa train và test).
+   - **1.128 phim** (`7,11%`) không có từ khóa (`keywords_clean` rỗng), làm giảm tín hiệu đặc trưng trong `metadata_soup`.
+   - Hai bảng `links.csv` và `ratings.csv` ở tầng Bronze là dữ liệu giả lập tương thích lược đồ MovieLens, không được sử dụng ở tầng Silver/Gold.
+6. **Hạn chế gợi ý & vận hành thời gian thực**:
+   - Hệ thống chỉ gợi ý theo nội dung (Content-Based), chưa có cá nhân hóa theo lịch sử người dùng (Collaborative Filtering / Hybrid).
+   - Phim mới nạp qua Fast-Path được trả về với `"recommendable": false` và `/api/recommend/<id>` trả `HTTP 404` (`NOT_IN_MODEL_YET`), chưa tự động ghép thêm hàng vào ma trận TF-IDF và dựng lại `_tfidf_T` trong RAM.
+   - `src/pipeline/spark_session.py` là cấu hình mở rộng chưa tích hợp vào pipeline chạy chính.
+   - Việc phân phối lại dữ liệu thô và poster chịu ràng buộc bởi điều khoản sử dụng API của TMDb (yêu cầu ghi nguồn và hạn chế tái phân phối dữ liệu thô công khai).
 
 ---
 
 ## PHẦN III: ĐẶC TẢ KỸ THUẬT TẦNG PHỤC VỤ (SERVING SPECIFICATION)
 
-### 3.1. Thiết Kế Hệ Thống REST API Backend (`src/serving/app.py`)
+### 3.1. Thiết Kế Hệ Thống REST API Backend & Web UI (`src/serving/app.py`, `src/serving/static/index.html`)
 
-Tầng Serving được hiện thực hóa bằng Flask Micro-framework, tích hợp `flask_cors.CORS` cho phép kết nối an toàn từ các ứng dụng frontend hiện đại:
-
-1. **Endpoint Giám sát Sức khỏe (`GET /api/health`)**:
-   - Trả về mã trạng thái HTTP 200, thời gian hoạt động liên tục (uptime), quy mô kho dữ liệu (15.871 phim), không gian đặc trưng (20.000 chiều) và trạng thái cơ chế Fast-Path.
-2. **Endpoint Tìm kiếm và Phân giải Ứng viên (`GET /api/search?q=<query>&limit=<n>`)**:
-   - Tra cứu trong bảng chỉ mục RAM, sắp xếp các ứng viên theo `vote_count` giảm dần để người dùng chọn chính xác bộ phim mục tiêu.
-   - Trả về HTTP 400 nếu tham số `q` bị bỏ trống.
-   - Tích hợp bảo vệ Fast-Path: Giới hạn tối đa 10 lượt gọi mỗi phút (Rate Limiting) và timeout 5.0 giây.
-3. **Endpoint Gợi ý Phim theo Khóa chính Duy nhất (`GET /api/recommend/<int:movie_id>?top_k=<k>&sort_by=<mode>`)**:
-   - Tiếp nhận `movie_id` kiểu số nguyên, loại bỏ 100% rủi ro Title Collision.
-   - Trả về mã lỗi HTTP 404 chuẩn REST kèm cấu trúc JSON thông báo nếu mã phim không tồn tại trong kho đặc trưng.
-   - Hỗ trợ tham số `sort_by='final'` (mặc định) và `sort_by='similarity'`.
-   - Độ trễ tính toán Cosine trên ma trận thưa đạt dưới 30 mili-giây.
-4. **Endpoint Phân tích Cảm xúc Bài nhận xét (`POST /api/sentiment`)**:
-   - Tiếp nhận JSON `{"review_text": "..."}`.
-   - Trả về nhãn dự báo, xác suất chi tiết và độ trễ suy luận.
-   - Tích hợp cơ chế bảo vệ độ tin cậy (Confidence Guard): Khi biên xác suất $|P_{\text{pos}} - P_{\text{neg}}| < 0,20$, API tự động bổ sung cờ `"confidence": "low"` kèm thông điệp cảnh báo để giao diện người dùng hiển thị khuyến cáo cho người xem.
+Tầng Serving được đóng gói trên Docker `python:3.14-slim`, chạy bằng **Gunicorn (`--workers 1 --threads 4 --timeout 60`)** với người dùng không phải root (`appuser`, `uid 1000`), CORS cấu hình qua biến môi trường `CORS_ORIGINS` (mặc định cùng nguồn gốc vì giao diện tĩnh phục vụ trực tiếp tại `/`):
+1. **Giao diện Web tĩnh (`GET /`)**: Trang đơn HTML/JS phục vụ tìm kiếm có poster TMDb (`w185`), xem Top-10 gợi ý, kiểm thử sentiment (hiển thị cả cảnh báo độ tin cậy thấp lẫn cảnh báo văn bản ngắn `< 10` từ) và dòng ghi nguồn TMDb ở chân trang.
+2. **Giám sát Sức khỏe (`GET /api/health`)**: Trả `HTTP 200`, đọc động metadata Biến thể B và chỉ số `clean_test` từ `models/sentiment_metrics.json`, trạng thái Fast-Path (`ENABLED` hoặc `DISABLED` kèm lý do, `timeout_seconds=5,0`, `retries=1`), và bộ đếm rate limit đã cắt bỏ timestamp quá 60 giây dưới `threading.Lock`.
+3. **Tìm kiếm & Phân giải Ứng viên (`GET /api/search?q=<query>&limit=<n>`)**: Tìm chuỗi con literal (`regex=False`) trên cột `_titles_lower` tính sẵn, giới hạn `q <= 100` ký tự, trả về schema thống nhất (`movieId`, `language`, `poster_path`, `vote_count`, `recommendable`) qua hàm `serialize_movie()` chặn `NaN` và làm phẳng `genres`. Khi Fast-Path bị tắt (thiếu `TMDB_API_KEY` hoặc chưa mount `./data/raw`), endpoint thống nhất trả **`HTTP 200`** với `source: "cache_miss"` và `notice` nêu rõ lý do.
+4. **Gợi ý theo Khóa chính (`GET /api/recommend/<int:movie_id>?top_k=<k>&sort_by=<mode>`)**: Trả Top-K gợi ý theo `sort_by='final'` hoặc `'similarity'`; trả `HTTP 404` JSON với `error_code: "NOT_IN_MODEL_YET"` cho phim vừa nạp qua Fast-Path và `"MOVIE_NOT_FOUND"` cho mã không tồn tại.
+5. **Phân tích Cảm xúc (`POST /api/sentiment`)**: Kiểm tra kiểu chuỗi, giới hạn `5.000` ký tự và `MAX_CONTENT_LENGTH = 64 KB`; gọi `predict_proba()` **một lần duy nhất**; trả đồng thời cờ `confidence: "low"` kèm `warning` khi $|P_{\text{pos}} - P_{\text{neg}}| < 0,20$ và `short_text_warning` khi văn bản dưới `10` từ.
+6. **Xử lý lỗi JSON toàn cục**: Mọi mã lỗi `400`, `404`, `405`, `413`, `500` đều trả cấu trúc JSON thống nhất, ghi log qua `app.logger.exception` (đã làm sạch khóa API) và không rò rỉ stack trace ra client.
 
 ### 3.2. Kiến Trúc Luồng Kép Phục vụ (Dual-Path Serving Architecture)
 
-Khi người dùng tìm kiếm một bộ phim chưa có trong kho dữ liệu 15.871 bản ghi tĩnh (Cache Miss):
-- **Nhánh Nhanh (Fast-Path Serving)**: Gọi trực tiếp TMDb API, bóc tách nhanh siêu dữ liệu và trả kết quả JSON về giao diện người dùng trong thời gian dưới 1 giây.
-- **Nhánh Chậm (Slow-Path Micro-Ingestion)**: Kiểm tra lược đồ Schema Guard và ghi nối tiếp bản ghi mới vào cuối tầng Bronze (`movies_metadata.csv` và `reviews.csv`), sẵn sàng cho chu kỳ huấn luyện lại tiếp theo.
+Khi gặp Cache Miss và Fast-Path đang `ENABLED` (có `TMDB_API_KEY` + có mount `./data/raw:/app/data/raw`):
+- **Nhánh Nhanh (Fast-Path Serving)**: Gọi TMDb API với `timeout=5,0s`, `retries=1`, làm phẳng `genres`, trả về ngay với `"recommendable": false` và ghi nhận `movieId` vào tập tạm để `/api/recommend/<id>` trả `NOT_IN_MODEL_YET`.
+- **Nhánh Chậm (Slow-Path Micro-Ingestion)**: Bảo vệ bởi `threading.Lock` và bảng `_known_ids` nạp từ `movies_metadata.csv` (chống ghi trùng kể cả sau khi khởi động lại container), ghi nối tiếp đồng bộ vào đủ **6 bảng Bronze** (`movies_metadata.csv`, `credits.csv`, `keywords.csv`, `links.csv`, `ratings.csv`, `reviews.csv`).
+- *(Ghi chú đồng thời: Một `requests.Session` dùng chung giữa 4 luồng chấp nhận được dưới giới hạn 10 lượt gọi/phút của Fast-Path.)*
 
 ### 3.3. Cơ Chế Khởi Động Ấm Động Cơ Suy Luận (Engine Warmup)
 
-Nhằm triệt tiêu hiện tượng trễ khởi động lạnh (Cold-Start Overhead 912 ms do thư viện BLAS / OpenMP khởi tạo luồng ở lần gọi đầu tiên), hệ thống tự động kích hoạt một lượt suy luận thử nghiệm ngay tại thời điểm khởi động server:
-```python
-# Warmup Inference Engines at Server Startup
-_ = sentiment_pipeline.predict_proba(["warmup review sentence"])
-_ = recommender.recommend(int(df_inference.iloc[0]["id"]), top_k=1)
-```
-Sau khi được làm nóng, mọi truy vấn từ client bên ngoài (kể cả lượt gọi đầu tiên) đều đạt độ trễ suy luận ổn định từ **4 đến 8 mili-giây**.
+Ngay lúc khởi động server, hệ thống chạy một lượt suy luận mẫu cho cả `sentiment_pipeline` và `recommender` để triệt tiêu độ trễ khởi động lạnh (Cold-Start) cho yêu cầu người dùng đầu tiên.
 
-### 3.4. Cam Kết Mức Dịch Vụ và Ranh Giới Độ Trễ (SLA Benchmarks)
+### 3.4. Kết quả Đo Độ trễ Thực tế trong Container (Latency Benchmarks)
 
-Dựa trên thực nghiệm kiểm thử 11 kịch bản khói, ranh giới thời gian phản hồi toàn trình (End-to-End Latency) của hệ thống được xác lập rõ ràng:
-- **Tra cứu Nội bộ (Cache Hit tại /api/search)**: **20 – 50 mili-giây**.
-- **Tính toán Gợi ý (/api/recommend)**: **25 – 48 mili-giây**.
-- **Suy luận Cảm xúc (/api/sentiment)**: **4 – 8 mili-giây**.
-- **Fast-Path Thành công (Tìm thấy trên TMDb)**: **400 – 800 mili-giây**.
-- **Fast-Path Trượt kép (Không tồn tại cả phim lẻ lẫn phim bộ)**: **1,8 – 2,2 giây** (do phải thực hiện 2 vòng gọi mạng tuần tự qua internet kèm khoảng nghỉ của Rate Limiter an toàn).
+<!-- AUTO:BEGIN THIET_KE_SERVING_LATENCY -->
+Đo bằng kịch bản `tools/benchmark_api.py` (**100 lần gọi sau 5 lần khởi động**, máy khách Python chạy trực tiếp **bên trong container Docker** gọi `http://127.0.0.1:5000`, Gunicorn `1 worker × 4 threads`, `python:3.14-slim` trên Docker Desktop / Windows 11):
+
+| Endpoint / Hạng mục đo | Trung vị (median) | p95 | Ghi chú |
+| :--- | :---: | :---: | :--- |
+| **Recommender tính toán (`query_latency_ms`)** | **1,6 ms** | **2,0 ms** | Số chính kiểm định SLA `< 25 ms` |
+| **`GET /api/recommend/155?top_k=10` (toàn HTTP)** | **8,9 ms** | **12,1 ms** | Bao gồm HTTP + JSON serialization |
+| **`GET /api/search?q=batman&limit=10` (toàn HTTP)** | **12,3 ms** | **18,6 ms** | Tra cứu `_titles_lower` với `regex=False` |
+| **`POST /api/sentiment` (toàn HTTP)** | **5,7 ms** | **7,4 ms** | 1 lượt `predict_proba()` duy nhất |
+
+*Ghi chú về chi phí chuyển cổng máy chủ Windows*: Khi gọi từ máy chủ Windows qua lớp chuyển cổng Docker Desktop (WSL2), trung vị tương đương (9,3 ms / 12,6 ms / 7,4 ms) nhưng đuôi p95 tăng lên 27,4–35,5 ms do chi phí cầu nối mạng WSL2, không phản ánh năng lực xử lý thực của server.
+<!-- AUTO:END THIET_KE_SERVING_LATENCY -->
 
 ---
 
-*Tài liệu kỹ thuật này được đúc kết từ toàn bộ mã nguồn thực thi và số liệu nghiệm thu độc lập của dự án.*
+*Tài liệu kỹ thuật này được đồng bộ tự động từ `docs/facts.json` và kiểm định nhất quán bởi `audit_project_sync.py`.*

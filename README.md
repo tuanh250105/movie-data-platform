@@ -3,18 +3,17 @@
 # MOVIE AND TV SHOW DATA LAKEHOUSE PLATFORM
 ### *End-to-End Open-Source Data Engineering & AI Recommendation System*
 
-[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Scikit--Learn](https://img.shields.io/badge/Scikit--Learn-1.9+-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
+[![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Scikit--Learn](https://img.shields.io/badge/Scikit--Learn-1.9.1-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
 [![Apache Parquet](https://img.shields.io/badge/Apache_Parquet-Snappy_Format-blue?style=for-the-badge&logo=apache&logoColor=white)](https://parquet.apache.org/)
-[![Apache Iceberg](https://img.shields.io/badge/Apache_Iceberg-ACID_Table-blue?style=for-the-badge&logo=apache&logoColor=white)](https://iceberg.apache.org/)
-[![MinIO](https://img.shields.io/badge/MinIO-S3_Storage-C7254E?style=for-the-badge&logo=minio&logoColor=white)](https://min.io/)
-[![Flask](https://img.shields.io/badge/Flask-Serving_API-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
+[![Flask](https://img.shields.io/badge/Flask-Gunicorn_Serving_API-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
+[![Docker](https://img.shields.io/badge/Docker-python:3.14--slim-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![License](https://img.shields.io/badge/License-MIT_(Code_Only)-green.svg?style=for-the-badge)](LICENSE)
 
 ---
 
 **Tác giả thực hiện:** [Lê Trần Tuấn Anh](https://github.com/tuanh250105) (MSSV: 23133003)  
-**Đề tài:** *Xây dựng Data Platform sử dụng mã nguồn mở phục vụ hệ thống gợi ý phim*
+**Đề tài:** *Xây dựng Data Platform sử dụng mã nguồn mở phục vụ hệ thống gợi ý phim và phân tích cảm xúc*
 
 </div>
 
@@ -22,7 +21,7 @@
 
 ## 1. Tổng quan dự án
 
-Movie and TV Show Data Lakehouse Platform là hệ thống kỹ thuật dữ liệu và học máy toàn diện theo kiến trúc Medallion Lakehouse Architecture (Bronze, Silver, Gold). Hệ thống thu thập, chuẩn hóa và xử lý dữ liệu điện ảnh thực tế từ TMDb REST API với quy mô 15.049 bộ phim và 14.336 bài đánh giá của khán giả, phục vụ đồng thời cho Data Engineering, Machine Learning (hệ thống gợi ý phim theo nội dung và phân loại cảm xúc người dùng) và Business Intelligence.
+**Movie and TV Show Data Lakehouse Platform** là hệ thống kỹ thuật dữ liệu và học máy hoàn chỉnh theo kiến trúc **Medallion Lakehouse (Bronze → Silver → Gold)**, thu thập dữ liệu điện ảnh thực tế từ TMDb REST API và triển khai hai mô hình học máy thời gian thực (Gợi ý phim theo nội dung + Phân loại cảm xúc bài đánh giá) qua REST API Flask/Gunicorn đóng gói Docker kèm giao diện Web tĩnh tại `/`.
 
 ---
 
@@ -32,132 +31,196 @@ Movie and TV Show Data Lakehouse Platform là hệ thống kỹ thuật dữ li�
 flowchart TD
     subgraph T1 ["1. INGESTION TIER (Tầng Thu thập Dữ liệu)"]
         TMDB["TMDb REST API"] --> Client["Ingestion Core (tmdb_client.py)"]
-        Client --> Crawler["Multi-Task Crawler (tmdb_crawler.py)"]
+        Client --> Crawler["Multi-Stream Crawler (tmdb_crawler.py)<br/>4 Key Groups + 6 Core Streams"]
         Client --> OnDemand["On-Demand Fetcher (on_demand_ingest.py)"]
     end
 
-    subgraph T2 ["2. MEDALLION LAKEHOUSE STORAGE (Tầng Lưu trữ Bảng)"]
-        Bronze["BRONZE LAYER<br/>(15.049 phim CSV thô & Manifest Audit)"]
-        Silver["SILVER LAYER<br/>(Bảng Parquet Snappy sạch, 0 duplicates)"]
-        Gold["GOLD LAYER<br/>(Feature Store Metadata Soup Parquet)"]
+    subgraph T2 ["2. MEDALLION LAKEHOUSE STORAGE (Pandas + PyArrow + Parquet Snappy)"]
+        Bronze["BRONZE LAYER<br/>(6 bảng CSV + Parquet & bronze_manifest.json)"]
+        Silver["SILVER LAYER<br/>(4 bảng Parquet sạch, 0 duplicates, unlabeled flags)"]
+        Gold["GOLD LAYER<br/>(Feature Store 20 cột, Metadata Soup 0% null)"]
     end
 
-    subgraph T3 ["3. MACHINE LEARNING & MODELS (Tầng Học máy Dự đoán)"]
-        Recommender["Content-Based Recommender<br/>(TF-IDF 20.000 terms + Cosine CSR Matrix)"]
-        Sentiment["Sentiment Analysis Classifier<br/>(Balanced Logistic Regression + TF-IDF)"]
+    subgraph T3 ["3. MACHINE LEARNING & MODELS (Scikit-learn 1.9.1 + SciPy CSR)"]
+        Recommender["Content-Based Recommender<br/>(TF-IDF 20.000 terms + CSR M & M.T + argpartition)"]
+        Sentiment["Sentiment Analysis Classifier (Biến thể B)<br/>(Negation-Preserving TF-IDF + Balanced LR)"]
     end
 
-    subgraph T4 ["4. SERVING & DUAL-PATH CONSUMPTION (Tầng Phục vụ)"]
-        API["Flask REST API Backend"]
-        WebUI["Web User Interface"]
-        Superset["Apache Superset BI Dashboards"]
+    subgraph T4 ["4. SERVING & DUAL-PATH CONSUMPTION (Docker + Gunicorn + Flask)"]
+        API["Flask REST API + Gunicorn (1w × 4t)"]
+        WebUI["Static Web UI (GET /)"]
+        BI["Power BI Desktop (đọc Silver Parquet)"]
     end
 
-    Crawler -->|"1. Nạp dữ liệu thô nối tiếp"| Bronze
-    Bronze -->|"2. Đọc CSV thô"| Silver
-    Silver -->|"3. Nén Snappy & trích xuất thuộc tính"| Gold
-    Gold -->|"4. Huấn luyện vector không gian"| Recommender
-    Silver -->|"5. Huấn luyện phân loại đánh giá"| Sentiment
+    Crawler -->|"1. Ghi nối tiếp CSV + sync Parquet"| Bronze
+    Bronze -->|"2. Làm sạch, khử trùng, gắn cờ unlabeled"| Silver
+    Silver -->|"3. Hợp nhất Metadata Soup V2"| Gold
+    Gold -->|"4. Huấn luyện TF-IDF CSR"| Recommender
+    Silver -->|"5. Huấn luyện trên tập có nhãn sạch"| Sentiment
 
-    Recommender -->|"6. Truy vấn gợi ý (< 20ms)"| API
-    Sentiment -->|"7. Dự đoán cảm xúc trực tiếp"| API
-    Gold -->|"8. Truy vấn SQL OLAP"| Superset
+    Recommender -->|"6. Gợi ý 1,6 ms tính toán / 8,9 ms HTTP"| API
+    Sentiment -->|"7. Dự đoán cảm xúc 5,7 ms HTTP"| API
+    Silver -. "8. Kết nối phân tích BI" .-> BI
 
     API <--> WebUI
     WebUI -. "A1. Cache Miss (Tìm phim mới)" .-> OnDemand
-    OnDemand -. "A2. Fast-Path: Trả kết quả tức thì" .-> API
-    OnDemand -->|"A3. Slow-Path: Vi nạp bổ sung"| Bronze
+    OnDemand -. "A2. Fast-Path (timeout 5s, retries 1)" .-> API
+    OnDemand -->|"A3. Slow-Path: ghi nối tiếp 6 bảng"| Bronze
 ```
 
 ---
 
-## 3. Thành phần kỹ thuật và công nghệ
+## 3. Thành phần kỹ thuật và công nghệ đang vận hành
 
-| Tầng kiến trúc | Công nghệ sử dụng | Phạm vi kỹ thuật chi tiết |
+| Tầng kiến trúc | Công nghệ đang chạy | Phạm vi kỹ thuật chi tiết |
 | :--- | :--- | :--- |
-| **Ingestion Layer** | Python 3, TMDb REST API, Requests | Thu thập dữ liệu đa chiều (Genres, Thematic Keywords, Regional Cinema, Eras, Streams), tích hợp bộ lọc 4 lớp, cơ chế phân bổ thời gian Fair-Share và chống trùng lặp qua bộ nhớ băm. |
-| **Storage Layer** | Apache PyArrow, Apache Parquet, MinIO, Apache Iceberg | Lưu trữ tầng Bronze dạng CSV nối tiếp; chuyển đổi và nén cột Snappy Parquet ở tầng Silver và Gold giúp giảm ~60% dung lượng lưu trữ; thiết kế giao dịch ACID và Time Travel qua Iceberg. |
-| **Data Processing Layer** | Pandas, PyArrow, PySpark | Khử trùng lặp bản ghi đạt độ chính xác 100%, ép kiểu schema nghiêm ngặt, phẳng hóa cấu trúc JSON lồng nhau trích xuất đạo diễn, diễn viên chính, biên kịch và nhà sản xuất. |
-| **Feature Store & Gold** | Apache Parquet, NumPy, SciPy | Xây dựng đặc trưng tổng hợp Metadata Soup kết hợp tóm tắt cốt truyện và các trường dữ liệu danh mục có gán trọng số nhân bản để định hướng không gian vector. |
-| **Machine Learning Tier** | Scikit-learn, SciPy Sparse CSR, Joblib | 1. Hệ thống gợi ý Content-Based Filtering: TF-IDF (20.000 đặc trưng, n-gram 1-2, sublinear TF) kết hợp Cosine Similarity ma trận thưa CSR 7,2 MB, độ trễ < 17 ms.<br/>2. Phân loại cảm xúc Sentiment Analysis: Logistic Regression có trọng số cân bằng lớp (`class_weight='balanced'`), đạt Macro F1 79,64% và ROC-AUC 0,8973 trên tập kiểm thử độc lập phân tầng. |
-| **Serving & Dual-Path** | Flask REST API, On-Demand Ingestion | Kiến trúc hai luồng Fast-Path (phản hồi ngay lập tức từ bộ nhớ đệm) và Slow-Path (vi nạp tự động khi gặp cache miss); phục vụ truy vấn thời gian thực cho Web UI và báo cáo BI qua Apache Superset. |
+| **Ingestion Layer** | Python 3.14, TMDb REST API, Requests | Thu thập đa nguồn gồm **4 nhóm phân loại chính** (19 Genres, 11 Keywords, 10 Regional Cinema, 3 Eras) và **6 luồng nền tảng** (Popular, All-Time Classics, Weekly Trending, Hidden Gems, Anime, TV Series); bộ lọc chất lượng thích ứng, Schema Guard (`bronze_schema.py`), đồng bộ CSV→Parquet (`bronze_sync.py`) và kiểm toán (`validate_bronze.py`). |
+| **Storage & ETL Layer** | Pandas 3.0.5, PyArrow 25.0.1, Apache Parquet (Snappy) | Lưu song song CSV (ghi nối tiếp) + Parquet Snappy (đọc cột nhanh); khử trùng lặp 100% theo `id`/`review_id`; phẳng hóa JSON (`genres_clean`, `top_cast_clean`, `director_clean`, `writers_producers_clean`, `keywords_clean`); gắn nhãn `unlabeled` cho review thiếu điểm. *(Ghi chú: `src/pipeline/spark_session.py` là cấu hình mở rộng cho PySpark/Iceberg ở quy mô cụm, chưa tích hợp vào pipeline cục bộ; Power BI Desktop đã được thử nghiệm đọc trực tiếp tệp Silver Parquet.)* |
+| **Gold Feature Store** | Pandas, PyArrow Parquet | Hợp nhất `silver_movies`, `silver_credits`, `silver_keywords` thành `gold_movies_features.parquet` (20 cột, 0% null `metadata_soup` theo công thức V2). |
+| **Machine Learning Tier** | Scikit-learn 1.9.1, SciPy CSR, Joblib | 1. **Recommender**: TF-IDF (20.000 đặc trưng, n-gram 1–2, sublinear TF), tính sẵn chuyển vị CSR `_tfidf_T` trong RAM + `np.argpartition`, tái xếp hạng `0,90 Sim + 0,08 Rating + 0,02 Pop`.<br/>2. **Sentiment (Biến thể B)**: TF-IDF (10.000 đặc trưng, giữ lại 11 từ phủ định `not, no, never, ...`) + `LogisticRegression(class_weight='balanced')`, loại mẫu thiếu điểm khỏi tập huấn luyện, kiểm định chéo 5×3 (`evaluate_sentiment_cv.py`). |
+| **Serving & MLOps** | Flask 3.1.3, Gunicorn 27.0.1, Docker (`python:3.14-slim`) | REST API 4 endpoint + giao diện Web tĩnh tại `/`; warmup lúc khởi động, Fast-Path rate limit (`10 calls/min`, `timeout=5s, retries=1`, tự tắt an toàn khi thiếu khóa hoặc chưa mount `data/raw`), JSON error handlers, non-root `appuser` (uid 1000). |
+
+*(Lưu ý về thư mục `.agents/` và các tệp `AGENTS.md`: đây là cấu hình quy trình phát triển có hỗ trợ tác tử AI theo vai trò — không phải hệ thống đa tác tử chạy lúc vận hành.)*
 
 ---
 
-## 4. Quy mô dữ liệu và chỉ số kiểm toán
+## 4. Quy mô dữ liệu và chỉ số kiểm toán (đồng bộ tự động từ `docs/facts.json`)
 
-Dữ liệu được kiểm toán toàn vẹn và xác thực chéo qua các tệp manifest JSON:
-
-- **Bronze Layer (`data/raw/bronze_manifest.json`)**:
-  - `movies_metadata.csv`: 15.049 bản ghi (21 cột, 16.938,79 KB).
-  - `credits.csv`: 15.049 bản ghi (3 cột, 62.391,73 KB).
-  - `keywords.csv`: 15.049 bản ghi (2 cột, 6.251,84 KB).
-  - `links.csv`: 15.049 bản ghi (3 cột, 322,47 KB).
-  - `ratings.csv`: 15.049 bản ghi (4 cột, 381,76 KB).
-  - `reviews.csv`: 14.336 bản ghi (6 cột, 21.206,85 KB).
-- **Silver Layer (`data/silver/silver_manifest.json`)**:
-  - `silver_movies.parquet`: 15.049 bản ghi (24 cột, 6.898,00 KB).
-  - `silver_credits.parquet`: 15.049 bản ghi (7 cột, 20.755,99 KB).
-  - `silver_keywords.parquet`: 15.049 bản ghi (3 cột, 2.918,04 KB).
-  - `silver_reviews.parquet`: 14.336 bản ghi (7 cột, 13.587,03 KB).
-  - Tỷ lệ nén Snappy Parquet đạt ~2,4x đến 3,0x so với CSV thô.
-- **Gold Layer & Machine Learning (`data/gold/gold_manifest.json`)**:
-  - `gold_movies_features.parquet`: 15.049 bản ghi (21 cột, 14.229,51 KB, tỷ lệ rỗng Metadata Soup: 0%).
-  - Content-Based Recommender: Kích thước ma trận thưa 7,2 MB, thời gian phản hồi truy vấn 15,7 - 16,3 ms.
-  - Sentiment Analysis Classifier: Huấn luyện trên 14.245 bài đánh giá sạch, Accuracy đạt 85,22%, Balanced Accuracy đạt 81,15%, Macro F1 đạt 79,64%, ROC-AUC đạt 0,8973.
+<!-- AUTO:BEGIN README_METRICS -->
+- **Bronze Layer (`data/raw/bronze_manifest.json` — 93.973 bản ghi thô trên 6 bảng)**:
+  - `movies_metadata`: 15.871 bản ghi (21 cột, 6.696,36 KB Parquet / 17.830,15 KB CSV).
+  - `credits`: 15.871 bản ghi (3 cột, 19.557,09 KB Parquet / 66.394,05 KB CSV).
+  - `keywords`: 15.871 bản ghi (2 cột, 1.994,31 KB Parquet / 6.475,51 KB CSV).
+  - `links` & `ratings` *(dữ liệu giả lập tương thích lược đồ, không dùng ở Silver/Gold)*: cùng 15.871 bản ghi.
+  - `reviews`: 14.618 bản ghi (6 cột, 13.831,14 KB Parquet / 21.591,35 KB CSV).
+  - Tổng dung lượng Bronze: **41,54 MB** Parquet Snappy so với **110,38 MB** CSV (tiết kiệm **62,37%**).
+- **Silver Layer (`data/silver/silver_manifest.json` — 62.231 bản ghi sạch trên 4 bảng)**:
+  - `silver_movies` (15.871 dòng, 24 cột, 7.269,53 KB), `silver_credits` (7 cột, 22.069,11 KB), `silver_keywords` (3 cột, 3.023,39 KB).
+  - `silver_reviews`: 14.618 dòng (8 cột, 13.839,75 KB), gồm **13.544** bài có điểm (10.300 dương ≈ 76,0% / 3.244 âm ≈ 23,9%) và **1.074** bài `unlabeled` (thiếu điểm người dùng từ TMDb).
+  - Tổng dung lượng Silver: **45,12 MB** Parquet so với **117,01 MB** CSV (tiết kiệm **61,44%**).
+- **Gold Layer & Machine Learning (`data/gold/gold_manifest.json`, `models/sentiment_metrics.json`)**:
+  - `gold_movies_features.parquet`: **15.871** bộ phim × **20** cột (15.171,94 KB ≈ 14,82 MB Parquet / 29,87 MB CSV, tỷ lệ rỗng `metadata_soup`: **0,0%**).
+  - **Content-Based Recommender**: TF-IDF 20.000 đặc trưng, ma trận thưa CSR `15.871 × 20.000` chiếm **11,31 MiB** (`data` 7,50 MiB + `indices` 3,75 MiB + `indptr` 0,061 MiB; cộng thêm `_tfidf_T` lúc phục vụ tổng ~**22,64 MiB**), tiết kiệm **99,53%** so với ma trận dày 2,36 GiB. Độ trễ đo trong container Docker (`localhost:5000`, 100 lần sau 5 warmup): tính toán Recommender **1,6 ms** (p95 **2,0 ms**), toàn HTTP `/api/recommend` **8,9 ms** (p95 **12,1 ms**); benchmark xen kẽ 200 lần giảm từ **30,9 ms → 3,0 ms** (nhanh gấp **10,3×**).
+  - **Sentiment Classifier (Biến thể B — giữ 11 từ phủ định, bỏ nhãn không đáng tin khỏi train)**: lọc `word_count >= 10` còn **14.524** bài (`total_reviews` trong JSON); huấn luyện trên **10.776** mẫu sạch (bỏ 843 mẫu không đáng tin). Trên **tập test sạch (2.704 mẫu)**: Accuracy **85,39%**, Balanced Accuracy **81,23%**, Macro F1 **80,40%**, ROC-AUC **0,9061**, F1 lớp âm **70,50%**. Trên **tập test đầy đủ (2.905 mẫu)**: Macro F1 **78,87%**, ROC-AUC **0,8982**. Kiểm định chéo **5 fold × 3 lần lặp** trên tập sạch: Accuracy **0,8513 ± 0,0066**, Macro F1 **0,8042 ± 0,0080**, Balanced Accuracy **0,8182 ± 0,0075**, ROC-AUC **0,9086 ± 0,0042**.
+  - **Độ trễ Serving API (trong container Docker, Gunicorn 1 worker × 4 threads)**: `/api/search` **12,3 ms** (p95 18,6 ms), `/api/sentiment` **5,7 ms** (p95 7,4 ms).
+<!-- AUTO:END README_METRICS -->
 
 ---
 
-## 5. Cấu trúc thư mục repository
+## 5. Hướng dẫn cài đặt và chạy hệ thống
 
+### 5.1. Chạy nhanh bằng Docker (khuyến nghị)
+```bash
+cp .env.example .env   # (Tùy chọn) điền TMDB_API_KEY nếu muốn bật Fast-Path tìm phim mới
+docker compose up --build
 ```
+- Mở trình duyệt tại **http://localhost:5000/** (Web UI tĩnh kèm tìm kiếm poster TMDb, gợi ý Top-10 và phân tích cảm xúc).
+- Không có `.env` hệ thống vẫn khởi động bình thường: tìm kiếm cục bộ, gợi ý và sentiment hoạt động đầy đủ, còn Fast-Path tự chuyển sang `DISABLED`.
+- **Lưu ý quyền thư mục trên Linux server**: Container chạy bằng user không phải root (`appuser`, `uid=1000`). Nếu mount `./data/raw:/app/data/raw` để dùng Slow-Path trên Linux, cần cấp quyền ghi cho `uid 1000` (ví dụ `chown -R 1000:1000 data/raw`).
+
+### 5.2. Chạy môi trường phát triển cục bộ (Python venv)
+```bash
+python -m venv .venv
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+python src/serving/app.py
+```
+
+### 5.3. Chạy lại toàn bộ Pipeline dữ liệu & Huấn luyện mô hình
+Vì dữ liệu lớn trong `data/` không theo dõi trong git, hãy đặt dữ liệu Bronze vào `data/raw/` (hoặc tạo bộ mẫu ~500 phim bằng `python tools/create_sample_dataset.py` nếu đang có dữ liệu đầy đủ), sau đó chạy:
+```bash
+python run_pipeline.py                # Bronze validate -> Silver -> Gold -> Train -> Gold validate
+python run_pipeline.py --skip-train   # Chỉ chạy chuỗi ETL & kiểm định (bỏ qua huấn luyện lại)
+```
+*(Tiện ích kiểm toán tùy chọn: `src/ingestion/audit_review_ratings.py` gọi trực tiếp TMDb `/review/{id}` để đối soát cờ `rating_is_null` lịch sử — chỉ chạy khi cần tái kiểm toán và có `TMDB_API_KEY`.)*
+
+### 5.4. Chạy bộ kiểm thử tự động & kiểm tra đồng bộ tài liệu
+```bash
+python -m unittest discover -s tests -v
+python .agents/skills/qa-thesis-auditor/scripts/audit_project_sync.py
+```
+
+### 5.5. Ví dụ gọi 4 REST API Endpoint (`curl`)
+```bash
+# 1. Health check & metadata mô hình
+curl http://localhost:5000/api/health
+
+# 2. Tìm kiếm phim (trả movieId, poster_path, recommendable)
+curl "http://localhost:5000/api/search?q=batman&limit=5"
+
+# 3. Gợi ý Top-10 theo movieId duy nhất (ví dụ 155 = The Dark Knight)
+curl "http://localhost:5000/api/recommend/155?top_k=10&sort_by=final"
+
+# 4. Phân tích cảm xúc bài đánh giá (có confidence guard & cảnh báo < 10 từ)
+curl -X POST http://localhost:5000/api/sentiment \
+  -H "Content-Type: application/json" \
+  -d "{\"review_text\": \"An absolute masterpiece with stunning visuals and brilliant acting.\"}"
+```
+
+### 5.6. Quy tắc vận hành bắt buộc
+1. **Không chạy pipeline batch (`run_pipeline.py`) trong lúc Serving API đang ghi Slow-Path vào `data/raw/`** (tránh xung đột đọc/ghi CSV).
+2. **Khởi động lại Serving API** sau khi khôi phục hoặc cập nhật dữ liệu Bronze/Gold/Models (vì tập `_known_ids` và ma trận TF-IDF được nạp cố định vào RAM lúc khởi động).
+
+---
+
+## 6. Hạn chế chính (tóm tắt)
+
+Chi tiết phân tích định lượng và hướng phát triển xem tại Mục 2.3 của [docs/THIET_KE_KY_THUAT_KHOA_LUAN.md](docs/THIET_KE_KY_THUAT_KHOA_LUAN.md):
+- **Ngữ nghĩa tuyến tính Sentiment**: Dù Biến thể B cải thiện rõ trên CV 5×3 (`Macro F1 0,8042`, `ROC-AUC 0,9086`), mô hình TF-IDF + Logistic Regression vẫn đạt `3/7` trên kịch bản khó và `7/20` trên bộ câu phủ định ngắn (chuyển lỗi từ câu phủ định âm sang câu phủ định dương), chưa xử lý tốt mỉa mai ẩn dụ và phủ định khoảng cách xa.
+- **Chất lượng dữ liệu & nhãn**: Nhãn cảm xúc suy từ ngưỡng `rating >= 6,0` (còn 1.074 review thiếu điểm `unlabeled`), chia train/test theo review chưa nhóm theo phim, ~7,11% phim thiếu `keywords_clean`, `links.csv`/`ratings.csv` là dữ liệu giả lập không dùng ở Silver/Gold.
+- **Gợi ý thuần nội dung**: Chưa cá nhân hóa theo người dùng; hiện tượng mù tông màu (*Interstellar* → *Holiday on Mars*, *Inception* → phim hoạt hình về giấc mơ); `popularity/100` bị bão hòa ở 136 phim; phim mới từ Fast-Path chưa tự nạp vào ma trận TF-IDF trong RAM (`NOT_IN_MODEL_YET`).
+- **Hạ tầng cục bộ**: `spark_session.py` mới dừng ở cấu hình mở rộng chưa tích hợp vào luồng chạy chính.
+
+---
+
+## 7. Cấu trúc thư mục repository
+
+```text
 .
-├── .env.example                        # Mẫu file cấu hình biến môi trường và API key
-├── .gitignore                          # Cấu hình chặn commit dữ liệu cục bộ và secret
-├── README.md                           # Tài liệu kỹ thuật tổng quan của repository
-├── data/
-│   ├── raw/                            # Tầng Bronze: 15.049 phim thô dạng CSV
-│   │   ├── movies_metadata.csv
-│   │   ├── credits.csv
-│   │   ├── keywords.csv
-│   │   ├── links.csv
-│   │   ├── ratings.csv
-│   │   ├── reviews.csv
-│   │   └── bronze_manifest.json        # Manifest kiểm toán tính toàn vẹn tầng Bronze
-│   ├── silver/                         # Tầng Silver: Bảng sạch Parquet Snappy và CSV
-│   │   ├── silver_movies.parquet
-│   │   ├── silver_credits.parquet
-│   │   ├── silver_keywords.parquet
-│   │   ├── silver_reviews.parquet
-│   │   └── silver_manifest.json        # Manifest kiểm toán tính toàn vẹn tầng Silver
-│   └── gold/                           # Tầng Gold: Feature Store và ma trận đặc trưng
-│       ├── gold_movies_features.parquet
-│       ├── gold_movies_features.csv
-│       └── gold_manifest.json          # Manifest kiểm toán đặc trưng và mô hình
-├── models/                             # Tệp nhị phân mô hình học máy đã huấn luyện
-│   ├── recommender_tfidf.joblib        # Mô hình TF-IDF Vectorizer cho gợi ý phim
-│   ├── recommender_index.joblib        # Bảng ánh xạ chỉ mục và ma trận thưa CSR
-│   ├── sentiment_pipeline.joblib       # Pipeline TF-IDF và Balanced Logistic Regression
-│   └── sentiment_metrics.json          # Báo cáo chi tiết các chỉ số đánh giá mô hình
-└── src/
-    ├── ingestion/                      # Bộ mã nguồn thu thập và nạp dữ liệu thô
-    │   ├── tmdb_client.py              # Client kết nối TMDb API xử lý xác thực và giới hạn tần suất
-    │   ├── tmdb_crawler.py             # Script cào đa luồng tích hợp bộ lọc 4 lớp và Fair-Share
-    │   ├── on_demand_ingest.py         # Module cào động Fast-Path phục vụ truy vấn tức thì
-    │   └── validate_bronze.py          # Kiểm toán dữ liệu thô và cập nhật manifest Bronze
-    ├── pipeline/                       # Bộ mã nguồn biến đổi dữ liệu Lakehouse
-    │   ├── spark_session.py            # Cấu hình kết nối PySpark và Apache Iceberg Catalog
-    │   ├── transform_silver.py         # ETL làm sạch, khử trùng, ép kiểu và phẳng hóa JSON
-    │   ├── validate_silver.py          # Kiểm toán dữ liệu sạch và cập nhật manifest Silver
-    │   └── build_gold.py               # Kết hợp đa thuộc tính tạo Metadata Soup tầng Gold
-    └── models/                         # Bộ mã nguồn huấn luyện và kiểm định mô hình học máy
-        ├── train_recommendation.py     # Huấn luyện mô hình gợi ý theo nội dung (TF-IDF + Cosine)
-        ├── train_sentiment.py          # Huấn luyện mô hình phân loại cảm xúc có trọng số cân bằng
-        └── validate_gold.py            # Kiểm định chất lượng Feature Store và chạy smoke test mô hình
+├── .dockerignore                       # Chặn data/, tests/, docs/, .env khỏi Docker build context
+├── .env.example                        # Mẫu biến môi trường (TMDB_API_KEY, API_HOST, API_PORT)
+├── .gitignore                          # Chặn commit data/, .env, models_backup_t3/
+├── AGENTS.md                           # Quy ước quản trị quy trình phát triển theo vai trò
+├── Dockerfile                          # Image python:3.14-slim, non-root appuser (uid 1000), Gunicorn
+├── LICENSE                             # Giấy phép MIT (áp dụng cho mã nguồn)
+├── README.md                           # Tài liệu tổng quan dự án (có khối AUTO đồng bộ từ facts.json)
+├── docker-compose.yml                  # Triển khai container API + mount ./data/raw + env_file optional
+├── requirements.txt                    # Đầy đủ thư viện môi trường phát triển (Python 3.14)
+├── requirements-serving.txt            # Thư viện tối giản cho Docker Serving (kèm gunicorn==27.0.1)
+├── run_pipeline.py                     # Bộ điều phối chuỗi Bronze -> Silver -> Gold -> Train -> Validate
+├── docs/
+│   ├── facts.json                      # Nguồn số liệu duy nhất sinh từ 4 manifest & benchmarks
+│   ├── build_facts.py                  # Script tổng hợp docs/facts.json
+│   ├── sync_docs.py                    # Script đồng bộ khối AUTO vào README.md và THIET_KE
+│   ├── generate_report.py              # Script sinh đồng nhất BAO_CAO_TIEN_DO (.docx & .md) từ facts.json
+│   ├── THIET_KE_KY_THUAT_KHOA_LUAN.md  # Thiết kế kỹ thuật & kết quả thực nghiệm chi tiết
+│   └── BAO_CAO_TIEN_DO_DATA_PLATFORM.{md,docx}
+├── models/                             # 4 artifact production (scikit-learn 1.9.1)
+│   ├── recommender_tfidf.joblib
+│   ├── recommender_index.joblib
+│   ├── sentiment_pipeline.joblib
+│   └── sentiment_metrics.json
+├── src/
+│   ├── __init__.py
+│   ├── ingestion/                      # tmdb_client, tmdb_crawler, bronze_schema, bronze_sync, on_demand_ingest, validate_bronze, audit_review_ratings
+│   ├── pipeline/                       # __init__, transform_silver, validate_silver, build_gold, spark_session
+│   ├── models/                         # __init__, train_recommendation, train_sentiment, evaluate_sentiment_cv, validate_gold
+│   └── serving/                        # __init__, app.py, static/index.html
+├── tests/
+│   ├── test_api.py                     # 11 test Flask test_client (mock TMDb, 0 ghi data/)
+│   ├── test_bronze_schema.py           # 4 test Bronze->Silver->Sentiment sandbox E2E
+│   ├── negation_suite_20.json          # Bộ 20 câu phủ định đơn giản
+│   ├── sentiment_scenarios.json        # 7 kịch bản cảm xúc mốc
+│   └── baselines/                      # Các file mốc JSON (CV 5x3, độ trễ, split IDs, parity)
+└── tools/
+    ├── benchmark_api.py                # Script đo độ trễ HTTP 100 lần sau 5 warmup
+    └── create_sample_dataset.py        # Script tạo bộ dữ liệu mẫu ~500 phim giữ parity 6 bảng
 ```
 
 ---
 
-## 6. Giấy phép sử dụng
+## 8. Giấy phép và ghi nguồn dữ liệu
 
-Dự án được phát hành theo giấy phép mã nguồn mở MIT License. Dữ liệu điện ảnh được cung cấp từ API chính thức của The Movie Database (TMDb).
+- **Mã nguồn**: Phát hành theo giấy phép **MIT License** (xem [LICENSE](LICENSE)). Giấy phép MIT **chỉ áp dụng cho mã nguồn** của dự án, không áp dụng cho dữ liệu và hình ảnh poster.
+- **Ghi nguồn TMDb**: *This product uses the TMDB API but is not endorsed or certified by TMDB.* Toàn bộ siêu dữ liệu phim, bài đánh giá và hình ảnh poster thuộc quyền sở hữu của The Movie Database (TMDb) và chịu sự điều chỉnh của điều khoản sử dụng API TMDb.

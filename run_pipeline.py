@@ -1,0 +1,62 @@
+"""
+End-to-End Pipeline Orchestrator (Bronze Validate -> Silver -> Gold -> Train -> Gold Validate).
+Stops immediately on the first non-zero exit code. Does NOT crawl TMDb by default.
+
+Usage:
+    python run_pipeline.py                # Full ETL + ML training + validation
+    python run_pipeline.py --skip-train   # ETL & validation only (skip model retraining)
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def run_step(label: str, script_rel: str) -> None:
+    script_path = os.path.join(PROJECT_ROOT, script_rel)
+    print(f"\n{'=' * 72}\n[PIPELINE] {label} ({script_rel})\n{'=' * 72}", flush=True)
+    t0 = time.perf_counter()
+    proc = subprocess.run([sys.executable, script_path], cwd=PROJECT_ROOT, check=False)
+    elapsed = round(time.perf_counter() - t0, 2)
+    if proc.returncode != 0:
+        print(f"[PIPELINE FAILED] Step '{label}' exited with code {proc.returncode} after {elapsed}s.", flush=True)
+        sys.exit(proc.returncode)
+    print(f"[PIPELINE OK] {label} completed in {elapsed}s.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run the Movie Lakehouse Medallion & ML pipeline.")
+    parser.add_argument(
+        "--skip-train",
+        action="store_true",
+        help="Skip recommender and sentiment model retraining.",
+    )
+    args = parser.parse_args()
+
+    steps = [
+        ("1/7 Validate Bronze", "src/ingestion/validate_bronze.py"),
+        ("2/7 Transform Silver", "src/pipeline/transform_silver.py"),
+        ("3/7 Validate Silver", "src/pipeline/validate_silver.py"),
+        ("4/7 Build Gold Features", "src/pipeline/build_gold.py"),
+    ]
+    if not args.skip_train:
+        steps += [
+            ("5/7 Train Recommender", "src/models/train_recommendation.py"),
+            ("6/7 Train Sentiment (Variant B)", "src/models/train_sentiment.py"),
+        ]
+    steps.append(("7/7 Validate Gold & Models", "src/models/validate_gold.py"))
+
+    t_start = time.perf_counter()
+    for label, script_rel in steps:
+        run_step(label, script_rel)
+
+    total_sec = round(time.perf_counter() - t_start, 2)
+    print(f"\n{'=' * 72}\nALL PIPELINE STEPS SUCCEEDED in {total_sec}s.\n{'=' * 72}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,489 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "name": "Movie and TV Show Data Lakehouse Platform",
+    "author": "Lê Trần Tuấn Anh",
+    "student_id": "23133003",
+    "python_dev_version": "3.14.5",
+    "docker_base_image": "python:3.14-slim",
+    "sklearn_version": "1.9.1",
+    "gunicorn_version": "27.0.1",
+    "docker_image_size_mb": 923
+  },
+  "bronze": {
+    "status": "SUCCESS",
+    "timestamp": "2026-12-19T07:47:09Z",
+    "total_tables": 6,
+    "total_records": 93973,
+    "movies_count": 15871,
+    "reviews_count": 14618,
+    "total_csv_kb": 113032.87,
+    "total_parquet_kb": 42536.39,
+    "total_csv_mb": 110.38,
+    "total_parquet_mb": 41.54,
+    "parquet_savings_pct": 62.37,
+    "tables": {
+      "movies_metadata": {
+        "row_count": 15871,
+        "col_count": 21,
+        "csv_size_kb": 17830.15,
+        "parquet_size_kb": 6696.36
+      },
+      "credits": {
+        "row_count": 15871,
+        "col_count": 3,
+        "csv_size_kb": 66394.05,
+        "parquet_size_kb": 19557.09
+      },
+      "keywords": {
+        "row_count": 15871,
+        "col_count": 2,
+        "csv_size_kb": 6475.51,
+        "parquet_size_kb": 1994.31
+      },
+      "links": {
+        "row_count": 15871,
+        "col_count": 3,
+        "csv_size_kb": 339.32,
+        "parquet_size_kb": 314.78
+      },
+      "ratings": {
+        "row_count": 15871,
+        "col_count": 4,
+        "csv_size_kb": 402.49,
+        "parquet_size_kb": 142.71
+      },
+      "reviews": {
+        "row_count": 14618,
+        "col_count": 6,
+        "csv_size_kb": 21591.35,
+        "parquet_size_kb": 13831.14
+      }
+    }
+  },
+  "silver": {
+    "status": "SUCCESS",
+    "timestamp": "2026-12-19T07:47:28Z",
+    "total_tables": 4,
+    "total_records": 62231,
+    "movies_count": 15871,
+    "reviews_total": 14618,
+    "reviews_rated": 13544,
+    "reviews_unlabeled": 1074,
+    "reviews_positive": 10300,
+    "reviews_negative": 3244,
+    "reviews_positive_pct": 76.05,
+    "reviews_negative_pct": 23.95,
+    "total_parquet_kb": 46201.78,
+    "total_parquet_mb": 45.12,
+    "total_csv_kb": 119815.18,
+    "total_csv_mb": 117.01,
+    "parquet_savings_pct": 61.44,
+    "tables": {
+      "silver_movies": {
+        "row_count": 15871,
+        "col_count": 24,
+        "file_size_kb": 7269.53
+      },
+      "silver_credits": {
+        "row_count": 15871,
+        "col_count": 7,
+        "file_size_kb": 22069.11
+      },
+      "silver_keywords": {
+        "row_count": 15871,
+        "col_count": 3,
+        "file_size_kb": 3023.39
+      },
+      "silver_reviews": {
+        "row_count": 14618,
+        "col_count": 8,
+        "file_size_kb": 13839.75
+      }
+    }
+  },
+  "gold": {
+    "status": "SUCCESS",
+    "timestamp": "2026-12-19T07:47:46Z",
+    "row_count": 15871,
+    "col_count": 20,
+    "parquet_size_kb": 15171.94,
+    "parquet_size_mb": 14.82,
+    "csv_size_kb": 30581.85,
+    "csv_size_mb": 29.87,
+    "parquet_savings_pct": 50.39,
+    "null_soup_count": 0,
+    "empty_soup_count": 0
+  },
+  "dataset_quality": {
+    "duplicate_titles_count": 520,
+    "duplicate_movies_affected": 1105,
+    "duplicate_movies_pct": 6.96,
+    "empty_keywords_count": 1128,
+    "empty_keywords_pct": 7.11,
+    "popularity_ge_100_count": 136,
+    "popularity_ge_100_pct": 0.86
+  },
+  "recommender": {
+    "vocab_size": 20000,
+    "catalog_size": 15871,
+    "nnz": 982996,
+    "density_pct": 0.3097,
+    "csr_data_mib": 7.5,
+    "csr_indices_mib": 3.75,
+    "csr_indptr_mib": 0.061,
+    "csr_total_mib": 11.31,
+    "csr_transpose_total_mib": 11.33,
+    "serving_both_csr_mib": 22.64,
+    "dense_nv_gib": 2.36,
+    "csr_vs_dense_nv_savings_pct": 99.53,
+    "dense_nn_similarity_gib": 1.88,
+    "weights": {
+      "similarity": 0.9,
+      "rating": 0.08,
+      "popularity": 0.02
+    },
+    "examples": {
+      "furie_top2": [
+        {
+          "title": "Furies",
+          "year": 2022,
+          "sim": 0.2374,
+          "final": 0.2701,
+          "pop": 2.19
+        },
+        {
+          "title": "The Furious",
+          "year": 2026,
+          "sim": 0.173,
+          "final": 0.2359,
+          "pop": 75.15
+        }
+      ],
+      "interstellar_top3": [
+        {
+          "title": "Holiday on Mars",
+          "year": 2020,
+          "sim": 0.2675,
+          "final": 0.2674
+        },
+        {
+          "title": "Lightyear",
+          "year": 2022,
+          "sim": 0.1968,
+          "final": 0.2343
+        },
+        {
+          "title": "Passengers",
+          "year": 2016,
+          "sim": 0.1923,
+          "final": 0.2305
+        }
+      ],
+      "inception_top3": [
+        {
+          "title": "Dreambuilders",
+          "year": 2020,
+          "sim": 0.1206,
+          "final": 0.1694
+        },
+        {
+          "title": "Twice Upon a Time",
+          "year": 1983,
+          "sim": 0.1282,
+          "final": 0.1686
+        },
+        {
+          "title": "Little Nemo: Adventures in Slumberland",
+          "year": 1989,
+          "sim": 0.1196,
+          "final": 0.1636
+        }
+      ]
+    }
+  },
+  "sentiment": {
+    "variant_name": "variant_b",
+    "model_type": "TF-IDF (Negation-Preserving) + Balanced Logistic Regression",
+    "pipeline_size_kb": 189.54,
+    "total_reviews_ge10_words": 14524,
+    "train_samples_clean": 10776,
+    "train_pos": 8201,
+    "train_neg": 2575,
+    "train_pos_pct": 76.1,
+    "train_neg_pct": 23.9,
+    "w_pos": 0.657,
+    "w_neg": 2.092,
+    "dropped_samples_train": 843,
+    "dropped_samples_test": 201,
+    "clean_test": {
+      "samples": 2704,
+      "accuracy": 0.8539,
+      "balanced_accuracy": 0.8123,
+      "macro_f1": 0.804,
+      "weighted_f1": 0.8558,
+      "roc_auc": 0.9061,
+      "positive_class": {
+        "precision": 0.9144,
+        "recall": 0.8917,
+        "f1_score": 0.9029
+      },
+      "negative_class": {
+        "precision": 0.6791,
+        "recall": 0.7329,
+        "f1_score": 0.705
+      },
+      "confusion_matrix": {
+        "true_negative": 472,
+        "false_positive": 172,
+        "false_negative": 223,
+        "true_positive": 1837
+      }
+    },
+    "full_test": {
+      "samples": 2905,
+      "accuracy": 0.8461,
+      "balanced_accuracy": 0.8056,
+      "macro_f1": 0.7887,
+      "weighted_f1": 0.85,
+      "roc_auc": 0.8982,
+      "positive_class": {
+        "precision": 0.9203,
+        "recall": 0.8784,
+        "f1_score": 0.8988
+      },
+      "negative_class": {
+        "precision": 0.6319,
+        "recall": 0.7329,
+        "f1_score": 0.6786
+      },
+      "confusion_matrix": {
+        "true_negative": 472,
+        "false_positive": 172,
+        "false_negative": 275,
+        "true_positive": 1986
+      }
+    },
+    "cv_5x3_variant_b_clean": {
+      "accuracy": {
+        "mean": 0.8513,
+        "std": 0.0066
+      },
+      "macro_f1": {
+        "mean": 0.8042,
+        "std": 0.008
+      },
+      "balanced_accuracy": {
+        "mean": 0.8182,
+        "std": 0.0075
+      },
+      "roc_auc": {
+        "mean": 0.9086,
+        "std": 0.0042
+      },
+      "negative_f1": {
+        "mean": 0.7081,
+        "std": 0.0116
+      }
+    },
+    "cv_5x3_all": {
+      "baseline_full": {
+        "accuracy": {
+          "mean": 0.8465,
+          "std": 0.007
+        },
+        "macro_f1": {
+          "mean": 0.7898,
+          "std": 0.0081
+        },
+        "balanced_accuracy": {
+          "mean": 0.8077,
+          "std": 0.0069
+        },
+        "roc_auc": {
+          "mean": 0.8995,
+          "std": 0.004
+        },
+        "negative_f1": {
+          "mean": 0.6807,
+          "std": 0.0114
+        }
+      },
+      "baseline_clean": {
+        "accuracy": {
+          "mean": 0.8494,
+          "std": 0.0073
+        },
+        "macro_f1": {
+          "mean": 0.8001,
+          "std": 0.0085
+        },
+        "balanced_accuracy": {
+          "mean": 0.8112,
+          "std": 0.0075
+        },
+        "roc_auc": {
+          "mean": 0.9039,
+          "std": 0.0046
+        },
+        "negative_f1": {
+          "mean": 0.7008,
+          "std": 0.0121
+        }
+      },
+      "variant_a_full": {
+        "accuracy": {
+          "mean": 0.8481,
+          "std": 0.0055
+        },
+        "macro_f1": {
+          "mean": 0.7923,
+          "std": 0.0065
+        },
+        "balanced_accuracy": {
+          "mean": 0.8108,
+          "std": 0.0062
+        },
+        "roc_auc": {
+          "mean": 0.9024,
+          "std": 0.0037
+        },
+        "negative_f1": {
+          "mean": 0.6846,
+          "std": 0.0095
+        }
+      },
+      "variant_a_clean": {
+        "accuracy": {
+          "mean": 0.852,
+          "std": 0.0061
+        },
+        "macro_f1": {
+          "mean": 0.8035,
+          "std": 0.0074
+        },
+        "balanced_accuracy": {
+          "mean": 0.8148,
+          "std": 0.0069
+        },
+        "roc_auc": {
+          "mean": 0.907,
+          "std": 0.0041
+        },
+        "negative_f1": {
+          "mean": 0.7059,
+          "std": 0.0107
+        }
+      },
+      "variant_b_clean": {
+        "accuracy": {
+          "mean": 0.8513,
+          "std": 0.0066
+        },
+        "macro_f1": {
+          "mean": 0.8042,
+          "std": 0.008
+        },
+        "balanced_accuracy": {
+          "mean": 0.8182,
+          "std": 0.0075
+        },
+        "roc_auc": {
+          "mean": 0.9086,
+          "std": 0.0042
+        },
+        "negative_f1": {
+          "mean": 0.7081,
+          "std": 0.0116
+        }
+      }
+    },
+    "sla_guardrails": {
+      "accuracy": 0.83,
+      "balanced_accuracy": 0.79,
+      "macro_f1": 0.78,
+      "roc_auc": 0.89
+    },
+    "negation_suite_20": {
+      "baseline": {
+        "correct": 7,
+        "total": 20,
+        "mean_margin": 0.1789
+      },
+      "variant_a": {
+        "correct": 7,
+        "total": 20,
+        "mean_margin": 0.1662
+      },
+      "variant_b": {
+        "correct": 7,
+        "total": 20,
+        "mean_margin": 0.1752
+      }
+    },
+    "sentiment_scenarios_7": {
+      "baseline": {
+        "correct": 2,
+        "total": 7,
+        "mean_margin": 0.3438
+      },
+      "variant_a": {
+        "correct": 3,
+        "total": 7,
+        "mean_margin": 0.2935
+      },
+      "variant_b": {
+        "correct": 3,
+        "total": 7,
+        "mean_margin": 0.2877
+      }
+    }
+  },
+  "serving_latency": {
+    "methodology": "100 timed calls after 5 warmup calls per endpoint; primary server metrics measured inside Docker container (localhost:5000, Gunicorn 1 worker x 4 threads, python:3.14-slim on Docker Desktop / Windows 11).",
+    "in_container_http": {
+      "calls": 100,
+      "warmup": 5,
+      "recommend_internal_median_ms": 1.625,
+      "recommend_internal_p95_ms": 1.96,
+      "recommend_http_median_ms": 8.874,
+      "recommend_http_p95_ms": 12.145,
+      "search_http_median_ms": 12.302,
+      "search_http_p95_ms": 18.626,
+      "sentiment_http_median_ms": 5.728,
+      "sentiment_http_p95_ms": 7.358
+    },
+    "windows_host_via_wsl2_http": {
+      "calls": 100,
+      "warmup": 5,
+      "recommend_internal_median_ms": 1.155,
+      "recommend_internal_p95_ms": 1.84,
+      "recommend_http_median_ms": 9.321,
+      "recommend_http_p95_ms": 34.091,
+      "search_http_median_ms": 12.633,
+      "search_http_p95_ms": 35.467,
+      "sentiment_http_median_ms": 7.428,
+      "sentiment_http_p95_ms": 27.406
+    },
+    "recommender_interleaved_200": {
+      "calls_per_impl": 200,
+      "old_median_ms": 30.874,
+      "old_p95_ms": 53.328,
+      "new_median_ms": 2.997,
+      "new_p95_ms": 7.117,
+      "speedup_median_x": 10.3
+    },
+    "flask_test_client_100": {
+      "before_step1": {
+        "recommend_median_ms": 2.105,
+        "search_median_ms": 5.077,
+        "sentiment_median_ms": 1.819
+      },
+      "after_step1": {
+        "recommend_median_ms": 1.997,
+        "search_median_ms": 3.073,
+        "sentiment_median_ms": 1.038
+      }
+    }
+  }
+}
