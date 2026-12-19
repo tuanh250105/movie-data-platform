@@ -1,23 +1,28 @@
 """
-Movie Lakehouse Serving Tier - REST API Backend & Static Web UI.
-Provides high-performance endpoints for:
-1. Web UI: GET /
-2. Health check & system diagnostics: GET /api/health
-3. Movie search with Fast-Path TMDb fallback: GET /api/search?q=...
-4. Primary key content-based recommendations: GET /api/recommend/<int:movie_id>
-5. Real-time review sentiment scoring with confidence & short-text guards: POST /api/sentiment
+Movie Lakehouse Serving Tier - REST API Backend & Static Web UI (v2).
+Provides:
+  - Static Web UI: GET / and Privacy Notice: GET /privacy
+  - Health & Observability: GET /api/health (model_version, data_timestamp, refresh_status)
+  - Movie Search & Fast-Path: GET /api/search?q=... (per-IP rate limiting, FAST_PATH_ALLOW_WRITE)
+  - Item-to-Item Recommendations: GET /api/recommend/<int:movie_id>
+  - Hybrid Personal Recommendations: GET /api/recommend/personal (cold-start fallback + user taste profile)
+  - Anonymous User Preferences (SQLite): GET /api/user/state, POST /api/feedback, POST /api/watchlist,
+    POST /api/impressions, DELETE /api/user/me
+  - Sentiment Analysis (Variant B): POST /api/sentiment
+  - Zero-Downtime Hot Reload: POST /api/admin/reload (token-protected)
 """
 
 import os
 import sys
 import json
 import time
+import uuid
 import threading
 import joblib
 import numpy as np
 import pandas as pd
-from typing import List, Set
-from flask import Flask, request, jsonify, send_from_directory
+from typing import Dict, List, Set, Tuple
+from flask import Flask, request, jsonify, send_from_directory, g
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
@@ -27,6 +32,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(SERVING_DIR, "..", ".."))
 STATIC_DIR = os.path.join(SERVING_DIR, "static")
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "models"))
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "ingestion"))
+sys.path.insert(0, SERVING_DIR)
 
 from train_recommendation import MovieRecommender
 from on_demand_ingest import (
@@ -36,6 +42,7 @@ from on_demand_ingest import (
     FAST_PATH_RETRIES,
 )
 from tmdb_client import has_tmdb_api_key, sanitize_log_message
+from user_store import UserStore
 
 # Initialize Flask application
 app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="/static")
@@ -50,71 +57,143 @@ if cors_origins_env:
 # Global State & Constants
 SERVER_START_TIME = time.time()
 MODELS_DIR = os.getenv("MODELS_DIR", os.path.join(PROJECT_ROOT, "models"))
+USER_DB_PATH = os.getenv("USER_DB_PATH", os.path.join(PROJECT_ROOT, "data", "user", "users.db"))
 MAX_SEARCH_QUERY_LEN = 100
 MAX_SENTIMENT_TEXT_LEN = 5000
 MIN_SENTIMENT_WORD_COUNT = 10
+USER_COOKIE_NAME = "ml_uid"
 
-# Thread-safe rate limiter for On-Demand Fast-Path ingestion (Max 10 calls per minute)
+# Thread-safe per-IP rate limiter for On-Demand Fast-Path ingestion (Max 10 calls/min per IP)
 FAST_PATH_RATE_LIMIT_PER_MINUTE = 10
 _rate_limit_lock = threading.Lock()
-fast_path_call_history: List[float] = []
+fast_path_call_history: List[float] = []  # kept for backward-compat with existing tests
+fast_path_calls_by_ip: Dict[str, List[float]] = {}
 
 # Thread-safe tracking of movie IDs fetched via Fast-Path (not yet in TF-IDF matrix)
 _fast_path_ids_lock = threading.Lock()
 fast_path_movie_ids: Set[int] = set()
 
-print("Initializing Movie Serving Platform...", flush=True)
+# Thread-safe model reference lock for zero-downtime hot reload
+_model_lock = threading.RLock()
 
-# 1. Load Recommender Artifacts
-tfidf_path = os.path.join(MODELS_DIR, "recommender_tfidf.joblib")
-index_path = os.path.join(MODELS_DIR, "recommender_index.joblib")
+# Anonymous SQLite user preference store
+user_store = UserStore(USER_DB_PATH)
 
-if not os.path.exists(tfidf_path) or not os.path.exists(index_path):
-    raise FileNotFoundError(
-        "Missing recommender artifacts. Ensure train_recommendation.py has been run."
+
+def _log_event(event: str, **fields) -> None:
+    payload = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "event": event,
+    }
+    for k, v in fields.items():
+        payload[k] = sanitize_log_message(str(v)) if isinstance(v, str) else v
+    print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+
+def _load_json_if_exists(path: str) -> dict:
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def _load_all_models(models_dir: str) -> Tuple[MovieRecommender, pd.Series, object, dict, str]:
+    tfidf_path = os.path.join(models_dir, "recommender_tfidf.joblib")
+    index_path = os.path.join(models_dir, "recommender_index.joblib")
+    sentiment_path = os.path.join(models_dir, "sentiment_pipeline.joblib")
+    sentiment_metrics_path = os.path.join(models_dir, "sentiment_metrics.json")
+
+    if not os.path.exists(tfidf_path) or not os.path.exists(index_path):
+        raise FileNotFoundError("Missing recommender artifacts. Ensure train_recommendation.py has been run.")
+    if not os.path.exists(sentiment_path):
+        raise FileNotFoundError(f"Missing sentiment model: {sentiment_path}")
+
+    tfidf_artifact = joblib.load(tfidf_path)
+    df_inf = joblib.load(index_path)
+    rec_obj = MovieRecommender(
+        vectorizer=tfidf_artifact["vectorizer"],
+        tfidf_matrix=tfidf_artifact["tfidf_matrix"],
+        movies_df=df_inf,
     )
+    titles_l = rec_obj.movies_df["title"].fillna("").astype(str).str.lower()
+    sent_pipe = joblib.load(sentiment_path)
+    sent_meta = _load_json_if_exists(sentiment_metrics_path)
+    reg = _load_json_if_exists(os.path.join(models_dir, "registry.json"))
+    active_ver = reg.get("active_version", "v1.0-thesis")
 
-print(f"Loading Recommender Models from {MODELS_DIR}...", flush=True)
-tfidf_artifact = joblib.load(tfidf_path)
-df_inference = joblib.load(index_path)
+    # Warmup before swapping into live serving references
+    _ = sent_pipe.predict_proba(["warmup review sentence"])
+    if len(rec_obj.movies_df) > 0:
+        _ = rec_obj.recommend(int(rec_obj.movies_df.iloc[0]["id"]), top_k=1)
 
-recommender = MovieRecommender(
-    vectorizer=tfidf_artifact["vectorizer"],
-    tfidf_matrix=tfidf_artifact["tfidf_matrix"],
-    movies_df=df_inference,
-)
-# Precompute lowercase titles once at startup for fast regex-free search
-_titles_lower = recommender.movies_df["title"].fillna("").astype(str).str.lower()
+    return rec_obj, titles_l, sent_pipe, sent_meta, active_ver
+
+
+print("Initializing Movie Serving Platform...", flush=True)
+recommender, _titles_lower, sentiment_pipeline, sentiment_metadata, active_model_version = _load_all_models(MODELS_DIR)
 print(f"Recommender Ready: Catalog size = {len(recommender.movies_df)} movies.", flush=True)
+print("Sentiment Classifier Ready. Inference Engines Warmed Up.", flush=True)
 
-# 2. Load Sentiment Classifier & Metadata
-sentiment_path = os.path.join(MODELS_DIR, "sentiment_pipeline.joblib")
-sentiment_metrics_path = os.path.join(MODELS_DIR, "sentiment_metrics.json")
-if not os.path.exists(sentiment_path):
-    raise FileNotFoundError(f"Missing sentiment model: {sentiment_path}")
 
-print(f"Loading Sentiment Pipeline from {sentiment_path}...", flush=True)
-sentiment_pipeline = joblib.load(sentiment_path)
-sentiment_metadata = {}
-if os.path.exists(sentiment_metrics_path):
-    try:
-        with open(sentiment_metrics_path, "r", encoding="utf-8") as f:
-            sentiment_metadata = json.load(f)
-    except Exception:
-        app.logger.warning("Could not load sentiment_metrics.json metadata.")
-print("Sentiment Classifier Ready.", flush=True)
-
-# 3. Warmup Inference Engines (Eliminate First-Request Cold-Start Latency)
-print("Warming up inference engines...", flush=True)
-_ = sentiment_pipeline.predict_proba(["warmup review sentence"])
-if len(recommender.movies_df) > 0:
-    _ = recommender.recommend(int(recommender.movies_df.iloc[0]["id"]), top_k=1)
-print("Inference Engines Warmed Up.", flush=True)
+def reload_models(models_dir: str = None) -> dict:
+    """Thread-safely loads and warms up new model artifacts, then swaps references atomically."""
+    global recommender, _titles_lower, sentiment_pipeline, sentiment_metadata, active_model_version
+    target_dir = models_dir or MODELS_DIR
+    new_rec, new_titles, new_sent, new_meta, new_ver = _load_all_models(target_dir)
+    with _model_lock:
+        recommender = new_rec
+        _titles_lower = new_titles
+        sentiment_pipeline = new_sent
+        sentiment_metadata = new_meta
+        active_model_version = new_ver
+        # Clear any pending Fast-Path IDs that have now been indexed into the new model
+        with _fast_path_ids_lock:
+            resolved = {mid for mid in fast_path_movie_ids if recommender.find_movie_index(mid) is not None}
+            fast_path_movie_ids.difference_update(resolved)
+    _log_event("models_reloaded", version=active_model_version, catalog_size=len(recommender.movies_df))
+    return {"active_version": active_model_version, "catalog_size": len(recommender.movies_df)}
 
 
 # -------------------------------------------------------------
-# SHARED HELPERS
+# SHARED HELPERS & ANONYMOUS COOKIE IDENTITY
 # -------------------------------------------------------------
+def _get_or_create_user_id() -> str:
+    uid = request.cookies.get(USER_COOKIE_NAME, "").strip()
+    if uid and len(uid) <= 64:
+        g._set_uid_cookie = False
+        return uid
+    new_uid = str(uuid.uuid4())
+    g._set_uid_cookie = True
+    g._new_uid = new_uid
+    return new_uid
+
+
+@app.after_request
+def _attach_user_cookie(response):
+    if getattr(g, "_clear_uid_cookie", False):
+        response.delete_cookie(USER_COOKIE_NAME, path="/")
+    elif getattr(g, "_set_uid_cookie", False) and getattr(g, "_new_uid", None):
+        response.set_cookie(
+            USER_COOKIE_NAME,
+            g._new_uid,
+            max_age=365 * 24 * 3600,
+            httponly=True,
+            samesite="Lax",
+            path="/",
+        )
+    return response
+
+
+def _get_client_ip() -> str:
+    xff = request.headers.get("X-Forwarded-For", "").strip()
+    if xff:
+        return xff.split(",")[0].strip()
+    return (request.remote_addr or "127.0.0.1").strip()
+
+
 def _safe_int(val, default: int = 0) -> int:
     if val is None or pd.isna(val):
         return default
@@ -149,7 +228,6 @@ def _safe_release_year(row) -> int:
 
 
 def _flatten_genres(val) -> str:
-    """Converts either flat genre strings or Bronze JSON genre lists into a clean comma-separated string."""
     s = _safe_str(val).strip()
     if not s:
         return ""
@@ -169,11 +247,6 @@ def _flatten_genres(val) -> str:
 
 
 def serialize_movie(row, recommendable: bool = True) -> dict:
-    """
-    Unified JSON serializer for movie records across /api/search,
-    /api/recommend/<id> target_movie, and Fast-Path candidates.
-    Uses canonical keys (movieId, language) matching MovieRecommender.recommend().
-    """
     genres_raw = row.get("genres_clean") if "genres_clean" in row else row.get("genres", "")
     lang_raw = row.get("original_language") if "original_language" in row else row.get("language", "")
     return {
@@ -191,35 +264,61 @@ def serialize_movie(row, recommendable: bool = True) -> dict:
     }
 
 
+def _is_fast_path_write_allowed() -> bool:
+    return os.getenv("FAST_PATH_ALLOW_WRITE", "true").strip().lower() not in ("0", "false", "no")
+
+
 def _get_fast_path_status() -> dict:
-    """Evaluates whether Fast-Path TMDb ingestion is enabled and why if disabled."""
+    if not _is_fast_path_write_allowed():
+        return {
+            "enabled": False,
+            "status": "DISABLED",
+            "allow_write": False,
+            "reason": "Fast-Path disk writes are disabled in public mode (FAST_PATH_ALLOW_WRITE=false).",
+        }
     if not has_tmdb_api_key():
-        return {"enabled": False, "status": "DISABLED", "reason": "TMDB_API_KEY is not configured."}
+        return {
+            "enabled": False,
+            "status": "DISABLED",
+            "allow_write": True,
+            "reason": "TMDB_API_KEY is not configured.",
+        }
     if not is_bronze_mounted():
         return {
             "enabled": False,
             "status": "DISABLED",
+            "allow_write": True,
             "reason": "Bronze storage (data/raw/movies_metadata.csv) is not mounted.",
         }
-    return {"enabled": True, "status": "ENABLED", "reason": None}
+    return {"enabled": True, "status": "ENABLED", "allow_write": True, "reason": None}
 
 
 def _prune_and_count_fast_path_calls() -> int:
-    """Thread-safely prunes timestamps older than 60s and returns recent call count."""
     with _rate_limit_lock:
-        current_t = time.time()
-        fast_path_call_history[:] = [t for t in fast_path_call_history if current_t - t < 60.0]
-        return len(fast_path_call_history)
+        now = time.time()
+        fast_path_call_history[:] = [t for t in fast_path_call_history if now - t < 60.0]
+        for ip in list(fast_path_calls_by_ip.keys()):
+            kept = [t for t in fast_path_calls_by_ip[ip] if now - t < 60.0]
+            if kept:
+                fast_path_calls_by_ip[ip] = kept
+            else:
+                del fast_path_calls_by_ip[ip]
+        return sum(len(v) for v in fast_path_calls_by_ip.values())
 
 
-def check_fast_path_rate_limit() -> bool:
-    """Thread-safely verifies and records a Fast-Path TMDb call under rate limits."""
+def check_fast_path_rate_limit(client_ip: str = None) -> bool:
+    """Thread-safe per-IP sliding-window rate limiter (10 calls/min per IP)."""
+    ip = client_ip or _get_client_ip()
     with _rate_limit_lock:
-        current_t = time.time()
-        fast_path_call_history[:] = [t for t in fast_path_call_history if current_t - t < 60.0]
-        if len(fast_path_call_history) >= FAST_PATH_RATE_LIMIT_PER_MINUTE:
+        now = time.time()
+        fast_path_call_history[:] = [t for t in fast_path_call_history if now - t < 60.0]
+        hist = [t for t in fast_path_calls_by_ip.get(ip, []) if now - t < 60.0]
+        if len(hist) >= FAST_PATH_RATE_LIMIT_PER_MINUTE:
+            fast_path_calls_by_ip[ip] = hist
             return False
-        fast_path_call_history.append(current_t)
+        hist.append(now)
+        fast_path_calls_by_ip[ip] = hist
+        fast_path_call_history.append(now)
         return True
 
 
@@ -267,32 +366,41 @@ def handle_exception(err):
 
 
 # -------------------------------------------------------------
-# 0. STATIC WEB UI
+# 0. STATIC WEB UI & PRIVACY PAGE
 # -------------------------------------------------------------
 @app.route("/", methods=["GET"])
 def serve_index():
-    """Serves the lightweight single-page Web UI."""
     return send_from_directory(STATIC_DIR, "index.html")
 
 
+@app.route("/privacy", methods=["GET"])
+def serve_privacy():
+    return send_from_directory(STATIC_DIR, "privacy.html")
+
+
 # -------------------------------------------------------------
-# 1. HEALTH CHECK ENDPOINT
+# 1. HEALTH CHECK ENDPOINT (EXTENDED FOR V2 OBSERVABILITY)
 # -------------------------------------------------------------
 @app.route("/api/health", methods=["GET"])
 def health_check():
-    """Returns real-time service health, model metadata, and Fast-Path status."""
     uptime_sec = round(time.time() - SERVER_START_TIME, 2)
     fp_state = _get_fast_path_status()
     recent_calls = _prune_and_count_fast_path_calls()
 
-    clean_m = sentiment_metadata.get("clean_test") or sentiment_metadata
+    with _model_lock:
+        rec_ref = recommender
+        sent_meta = sentiment_metadata
+        mod_ver = active_model_version
+
+    gold_manifest = _load_json_if_exists(os.path.join(PROJECT_ROOT, "data", "gold", "gold_manifest.json"))
+    refresh_status = _load_json_if_exists(os.path.join(MODELS_DIR, "refresh_status.json"))
+
+    clean_m = sent_meta.get("clean_test") or sent_meta
     sentiment_info = {
         "status": "LOADED",
-        "variant": sentiment_metadata.get("variant_name", "unknown"),
-        "algorithm": sentiment_metadata.get(
-            "model_type", "TF-IDF + Balanced Logistic Regression"
-        ),
-        "evaluation_scope": sentiment_metadata.get("evaluation_scope", "clean_test"),
+        "variant": sent_meta.get("variant_name", "unknown"),
+        "algorithm": sent_meta.get("model_type", "TF-IDF + Balanced Logistic Regression"),
+        "evaluation_scope": sent_meta.get("evaluation_scope", "clean_test"),
         "clean_test_metrics": {
             "accuracy": clean_m.get("accuracy"),
             "balanced_accuracy": clean_m.get("balanced_accuracy"),
@@ -303,8 +411,10 @@ def health_check():
 
     fp_payload = {
         "status": fp_state["status"],
+        "allow_write": fp_state["allow_write"],
         "timeout_seconds": FAST_PATH_TIMEOUT_SECONDS,
         "retries": FAST_PATH_RETRIES,
+        "rate_limit_per_minute_per_ip": FAST_PATH_RATE_LIMIT_PER_MINUTE,
         "rate_limit_per_minute": FAST_PATH_RATE_LIMIT_PER_MINUTE,
         "calls_in_last_minute": recent_calls,
     }
@@ -314,12 +424,15 @@ def health_check():
     return jsonify({
         "status": "HEALTHY",
         "service": "Movie Lakehouse Serving API",
+        "model_version": mod_ver,
+        "data_timestamp": gold_manifest.get("timestamp"),
+        "refresh_status": refresh_status or {"status": "NEVER_RUN"},
         "uptime_seconds": uptime_sec,
         "models": {
             "recommender": {
                 "status": "LOADED",
-                "catalog_size": len(recommender.movies_df),
-                "features_dimension": recommender.tfidf_matrix.shape[1],
+                "catalog_size": len(rec_ref.movies_df),
+                "features_dimension": rec_ref.tfidf_matrix.shape[1],
                 "default_sort_strategy": "final (0.90 Sim + 0.08 Rating + 0.02 Pop)",
             },
             "sentiment_classifier": sentiment_info,
@@ -333,11 +446,6 @@ def health_check():
 # -------------------------------------------------------------
 @app.route("/api/search", methods=["GET"])
 def search_movies():
-    """
-    Search autocomplete and disambiguation layer.
-    Searches local catalog by query string (regex=False), sorting matches by vote_count descending.
-    If 0 matches found (Cache Miss), triggers Fast-Path On-Demand TMDb ingestion if enabled.
-    """
     query = request.args.get("q", "").strip()
     if not query:
         return jsonify({
@@ -361,24 +469,23 @@ def search_movies():
 
     start_t = time.perf_counter()
     q_lower = query.lower()
-    df = recommender.movies_df
 
-    # Case-insensitive literal substring search (regex=False prevents ReDoS & re.error)
-    matches = df[_titles_lower.str.contains(q_lower, na=False, regex=False)]
-
-    if not matches.empty:
-        sorted_matches = matches.sort_values(by="vote_count", ascending=False).head(limit)
-        results = [serialize_movie(row, recommendable=True) for _, row in sorted_matches.iterrows()]
-
-        elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
-        return jsonify({
-            "status": "success",
-            "query": query,
-            "source": "local_catalog",
-            "count": len(results),
-            "latency_ms": elapsed_ms,
-            "results": results,
-        }), 200
+    with _model_lock:
+        df = recommender.movies_df
+        titles_l = _titles_lower
+        matches = df[titles_l.str.contains(q_lower, na=False, regex=False)]
+        if not matches.empty:
+            sorted_matches = matches.sort_values(by="vote_count", ascending=False).head(limit)
+            results = [serialize_movie(row, recommendable=True) for _, row in sorted_matches.iterrows()]
+            elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
+            return jsonify({
+                "status": "success",
+                "query": query,
+                "source": "local_catalog",
+                "count": len(results),
+                "latency_ms": elapsed_ms,
+                "results": results,
+            }), 200
 
     # Cache Miss: Check Fast-Path availability before consuming rate-limit quota
     fp_state = _get_fast_path_status()
@@ -403,7 +510,7 @@ def search_movies():
             "count": 0,
             "latency_ms": elapsed_ms,
             "results": [],
-            "notice": "Fast-Path rate limit reached (10 calls/min). Please try again shortly.",
+            "notice": "Fast-Path rate limit reached (10 calls/min per IP). Please try again shortly.",
         }), 200
 
     try:
@@ -416,7 +523,9 @@ def search_movies():
         if fetched_movie:
             candidate = serialize_movie(fetched_movie, recommendable=False)
             movie_id_int = candidate["movieId"]
-            if movie_id_int and recommender.find_movie_index(movie_id_int) is None:
+            with _model_lock:
+                in_model = recommender.find_movie_index(movie_id_int) is not None
+            if movie_id_int and not in_model:
                 with _fast_path_ids_lock:
                     fast_path_movie_ids.add(movie_id_int)
             elif movie_id_int:
@@ -471,15 +580,10 @@ def search_movies():
 
 
 # -------------------------------------------------------------
-# 3. MOVIE RECOMMENDATION ENDPOINT
+# 3. ITEM-TO-ITEM & PERSONAL HYBRID RECOMMENDATION ENDPOINTS
 # -------------------------------------------------------------
 @app.route("/api/recommend/<int:movie_id>", methods=["GET"])
 def get_recommendations(movie_id: int):
-    """
-    Computes top-k recommendations for a given movie_id using sparse TF-IDF Cosine Similarity.
-    Supports sort_by='final' (0.90 Sim + 0.08 Rating + 0.02 Pop) or 'similarity' (100% content).
-    Returns HTTP 404 with NOT_IN_MODEL_YET for Fast-Path movies not yet in the TF-IDF matrix.
-    """
     try:
         top_k = int(request.args.get("top_k", 10))
         top_k = max(1, min(top_k, 30))
@@ -490,30 +594,31 @@ def get_recommendations(movie_id: int):
     if sort_by not in ("final", "similarity"):
         sort_by = "final"
 
-    target_idx = recommender.find_movie_index(movie_id)
-    if target_idx is None:
-        with _fast_path_ids_lock:
-            is_pending = movie_id in fast_path_movie_ids
-        if is_pending:
+    with _model_lock:
+        target_idx = recommender.find_movie_index(movie_id)
+        if target_idx is None:
+            with _fast_path_ids_lock:
+                is_pending = movie_id in fast_path_movie_ids
+            if is_pending:
+                return jsonify({
+                    "status": "error",
+                    "error_code": "NOT_IN_MODEL_YET",
+                    "movieId": movie_id,
+                    "message": (
+                        f"Movie ID {movie_id} was recently fetched via Fast-Path and is not in the "
+                        "TF-IDF recommendation index yet. Recommendations will be available after the next pipeline refresh."
+                    ),
+                }), 404
             return jsonify({
                 "status": "error",
-                "error_code": "NOT_IN_MODEL_YET",
+                "error_code": "MOVIE_NOT_FOUND",
                 "movieId": movie_id,
-                "message": (
-                    f"Movie ID {movie_id} was recently fetched via Fast-Path and is not in the "
-                    "TF-IDF recommendation index yet. Recommendations will be available after the next pipeline refresh."
-                ),
+                "message": f"Movie with ID {movie_id} was not found in the Gold feature catalog.",
+                "hint": "Use /api/search?q=... to find valid movie IDs.",
             }), 404
-        return jsonify({
-            "status": "error",
-            "error_code": "MOVIE_NOT_FOUND",
-            "movieId": movie_id,
-            "message": f"Movie with ID {movie_id} was not found in the Gold feature catalog.",
-            "hint": "Use /api/search?q=... to find valid movie IDs.",
-        }), 404
 
-    target_movie = recommender.movies_df.iloc[target_idx]
-    recs = recommender.recommend(movie_id, top_k=top_k, sort_by=sort_by)
+        target_movie = recommender.movies_df.iloc[target_idx]
+        recs = recommender.recommend(movie_id, top_k=top_k, sort_by=sort_by)
 
     query_latency_ms = recs[0]["query_time_ms"] if recs else 0.0
 
@@ -532,15 +637,116 @@ def get_recommendations(movie_id: int):
     }), 200
 
 
+@app.route("/api/recommend/personal", methods=["GET"])
+def get_personal_recommendations():
+    """
+    Hybrid personal recommendation based on anonymous user's liked/disliked movies.
+    Cold-start users (0 likes) gracefully fall back to top quality/popular catalog movies.
+    """
+    try:
+        top_k = int(request.args.get("top_k", 10))
+        top_k = max(1, min(top_k, 30))
+    except ValueError:
+        top_k = 10
+
+    uid = _get_or_create_user_id()
+    state = user_store.get_user_state(uid)
+
+    with _model_lock:
+        recs, strategy = recommender.recommend_for_profile(
+            liked_movie_ids=state["likes"],
+            disliked_movie_ids=state["dislikes"],
+            top_k=top_k,
+        )
+
+    query_latency_ms = recs[0]["query_time_ms"] if recs else 0.0
+    return jsonify({
+        "status": "success",
+        "strategy": strategy,
+        "weights": "0.80 Sim + 0.12 Rating + 0.08 Pop (MovieLens validation-tuned)"
+        if strategy == "hybrid_user_profile"
+        else "Cold-start quality/popularity fallback",
+        "liked_count": len(state["likes"]),
+        "disliked_count": len(state["dislikes"]),
+        "query_latency_ms": query_latency_ms,
+        "recommendations_count": len(recs),
+        "recommendations": recs,
+    }), 200
+
+
 # -------------------------------------------------------------
-# 4. SENTIMENT ANALYSIS ENDPOINT
+# 4. ANONYMOUS USER FEEDBACK, WATCHLIST & SELF-DELETE ENDPOINTS
+# -------------------------------------------------------------
+@app.route("/api/user/state", methods=["GET"])
+def get_user_state_endpoint():
+    uid = _get_or_create_user_id()
+    state = user_store.get_user_state(uid)
+    return jsonify({"status": "success", "user_id_prefix": uid[:8], **state}), 200
+
+
+@app.route("/api/feedback", methods=["POST"])
+def post_feedback():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "error_code": "INVALID_JSON", "message": "Body must be a JSON object."}), 400
+    movie_id = data.get("movieId") if "movieId" in data else data.get("movie_id")
+    action = str(data.get("action", "")).strip().lower()
+    if not isinstance(movie_id, int) or isinstance(movie_id, bool) or movie_id <= 0:
+        return jsonify({"status": "error", "error_code": "INVALID_MOVIE_ID", "message": "Positive integer 'movieId' required."}), 400
+    if action not in ("like", "dislike", "remove"):
+        return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'like', 'dislike', or 'remove'."}), 400
+
+    uid = _get_or_create_user_id()
+    user_store.set_feedback(uid, movie_id, action)
+    return jsonify({"status": "success", "movieId": movie_id, "action": action, **user_store.get_user_state(uid)}), 200
+
+
+@app.route("/api/watchlist", methods=["POST"])
+def post_watchlist():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "error_code": "INVALID_JSON", "message": "Body must be a JSON object."}), 400
+    movie_id = data.get("movieId") if "movieId" in data else data.get("movie_id")
+    action = str(data.get("action", "add")).strip().lower()
+    if not isinstance(movie_id, int) or isinstance(movie_id, bool) or movie_id <= 0:
+        return jsonify({"status": "error", "error_code": "INVALID_MOVIE_ID", "message": "Positive integer 'movieId' required."}), 400
+    if action not in ("add", "remove"):
+        return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'add' or 'remove'."}), 400
+
+    uid = _get_or_create_user_id()
+    user_store.set_watchlist(uid, movie_id, action)
+    return jsonify({"status": "success", "movieId": movie_id, "action": action, **user_store.get_user_state(uid)}), 200
+
+
+@app.route("/api/impressions", methods=["POST"])
+def post_impression():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "error_code": "INVALID_JSON", "message": "Body must be a JSON object."}), 400
+    movie_id = data.get("movieId") if "movieId" in data else data.get("movie_id")
+    source = str(data.get("source", "web_ui")).strip() or "web_ui"
+    clicked = bool(data.get("clicked", False))
+    if not isinstance(movie_id, int) or isinstance(movie_id, bool) or movie_id <= 0:
+        return jsonify({"status": "error", "error_code": "INVALID_MOVIE_ID", "message": "Positive integer 'movieId' required."}), 400
+
+    uid = _get_or_create_user_id()
+    user_store.log_impression(uid, movie_id, source=source, clicked=clicked)
+    return jsonify({"status": "success", "logged": True}), 200
+
+
+@app.route("/api/user/me", methods=["DELETE"])
+def delete_my_data():
+    uid = request.cookies.get(USER_COOKIE_NAME, "").strip()
+    deleted = user_store.delete_user_data(uid) if uid else False
+    g._clear_uid_cookie = True
+    return jsonify({"status": "success", "deleted": deleted, "message": "Your anonymous preference data has been erased."}), 200
+
+
+# -------------------------------------------------------------
+# 5. SENTIMENT ANALYSIS ENDPOINT
 # -------------------------------------------------------------
 @app.route("/api/sentiment", methods=["POST"])
 def analyze_sentiment():
-    """
-    Analyzes movie review sentiment using TF-IDF (negation-preserving Variant B) + Balanced Logistic Regression.
-    Computes probabilities in a single forward pass with confidence and short-text guards.
-    """
     data = request.get_json(silent=True)
     if not data or not isinstance(data, dict):
         return jsonify({
@@ -581,9 +787,10 @@ def analyze_sentiment():
 
     start_t = time.perf_counter()
 
-    # Single forward pass: predict_proba -> derive class via classes_[argmax]
-    probs = sentiment_pipeline.predict_proba([review_text])[0]
-    classes = list(sentiment_pipeline.classes_)
+    with _model_lock:
+        probs = sentiment_pipeline.predict_proba([review_text])[0]
+        classes = list(sentiment_pipeline.classes_)
+
     neg_idx = classes.index(0)
     pos_idx = classes.index(1)
     p_neg = float(probs[neg_idx])
@@ -592,7 +799,6 @@ def analyze_sentiment():
     pred = int(classes[int(np.argmax(probs))])
     pred_label = "positive" if pred == 1 else "negative"
 
-    # Confidence calculation: margin between positive and negative probabilities
     margin = abs(p_pos - p_neg)
     if margin < 0.20:
         confidence = "low"
@@ -632,6 +838,31 @@ def analyze_sentiment():
         response["short_text_warning"] = short_text_warning
 
     return jsonify(response), 200
+
+
+# -------------------------------------------------------------
+# 6. ADMIN HOT-RELOAD ENDPOINT (TOKEN-PROTECTED)
+# -------------------------------------------------------------
+@app.route("/api/admin/reload", methods=["POST"])
+def admin_reload_models():
+    expected_token = os.getenv("ADMIN_API_TOKEN", "").strip()
+    if not expected_token:
+        return jsonify({
+            "status": "error",
+            "error_code": "RELOAD_DISABLED",
+            "message": "Hot reload is disabled (ADMIN_API_TOKEN is not configured).",
+        }), 403
+
+    provided = request.headers.get("X-Admin-Token", "").strip()
+    if provided != expected_token:
+        return jsonify({
+            "status": "error",
+            "error_code": "UNAUTHORIZED",
+            "message": "Invalid or missing X-Admin-Token header.",
+        }), 403
+
+    info = reload_models()
+    return jsonify({"status": "success", "reloaded": True, **info}), 200
 
 
 if __name__ == "__main__":

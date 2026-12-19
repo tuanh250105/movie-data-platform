@@ -6,143 +6,82 @@
   <title>Movie Lakehouse — Recommender & Sentiment Analyzer</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #273449;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --pos: #22c55e;
-      --neg: #ef4444;
-      --warn: #f59e0b;
-      --border: #334155;
+      --bg: #0f172a; --surface: #1e293b; --surface-2: #273449;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8;
+      --pos: #22c55e; --neg: #ef4444; --warn: #f59e0b; --border: #334155;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    header {
-      padding: 1.5rem 2rem;
-      border-bottom: 1px solid var(--border);
-      background: #0b1220;
-    }
-    header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
-    header p { margin: 0; color: var(--muted); font-size: 0.95rem; }
-    main {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 1.5rem;
-      display: grid;
-      gap: 2rem;
-    }
-    section {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.5rem;
-    }
-    h2 { margin: 0 0 1rem; font-size: 1.2rem; color: var(--accent); }
-    .row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-    input[type="text"], textarea, select {
-      flex: 1;
-      min-width: 220px;
-      padding: 0.65rem 0.9rem;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 0.95rem;
-    }
-    textarea { min-height: 96px; width: 100%; resize: vertical; }
-    button {
-      padding: 0.65rem 1.2rem;
-      border: none;
-      border-radius: 8px;
-      background: var(--accent);
-      color: #0f172a;
-      font-weight: 600;
-      cursor: pointer;
-    }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); background: #0b1220; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
+    header h1 { margin: 0; font-size: 1.35rem; }
+    header p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.9rem; }
+    .header-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    main { max-width: 1120px; margin: 0 auto; padding: 1rem; display: grid; gap: 1.5rem; }
+    section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+    h2 { margin: 0 0 0.85rem; font-size: 1.15rem; color: var(--accent); }
+    .row { display: flex; gap: 0.65rem; flex-wrap: wrap; }
+    input[type="text"], textarea, select { flex: 1; min-width: 180px; padding: 0.65rem 0.85rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.95rem; }
+    textarea { min-height: 92px; width: 100%; resize: vertical; }
+    button { padding: 0.6rem 1rem; border: none; border-radius: 8px; background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    button.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    button.danger { background: rgba(239, 68, 68, 0.2); color: #fecaca; border: 1px solid var(--neg); }
+    button.active-like { background: var(--pos); color: #052e16; }
+    button.active-wl { background: var(--warn); color: #1c1917; }
     button:hover { opacity: 0.9; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-      gap: 1rem;
-      margin-top: 1rem;
-    }
-    .card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .poster {
-      width: 100%;
-      aspect-ratio: 2 / 3;
-      object-fit: cover;
-      background: #0b1220;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--muted);
-      font-size: 0.85rem;
-    }
-    .card-body { padding: 0.75rem; flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
-    .card-title { font-weight: 600; font-size: 0.95rem; }
-    .card-meta { color: var(--muted); font-size: 0.8rem; }
-    .card button { margin-top: auto; width: 100%; font-size: 0.85rem; padding: 0.45rem; }
-    .notice, .warn-box, .error-box {
-      margin-top: 0.85rem;
-      padding: 0.7rem 0.9rem;
-      border-radius: 8px;
-      font-size: 0.9rem;
-    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 0.9rem; margin-top: 1rem; }
+    .card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .poster { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: #0b1220; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
+    .card-body { padding: 0.7rem; flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
+    .card-title { font-weight: 600; font-size: 0.92rem; }
+    .card-meta { color: var(--muted); font-size: 0.78rem; }
+    .card-actions { display: flex; gap: 0.35rem; margin-top: 0.35rem; }
+    .card-actions button { flex: 1; padding: 0.35rem; font-size: 0.78rem; }
+    .card .rec-btn { margin-top: auto; width: 100%; font-size: 0.82rem; padding: 0.45rem; }
+    .notice, .warn-box, .error-box { margin-top: 0.75rem; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.88rem; }
     .notice { background: rgba(56, 189, 248, 0.12); border: 1px solid var(--accent); }
     .warn-box { background: rgba(245, 158, 11, 0.14); border: 1px solid var(--warn); color: #fde68a; }
     .error-box { background: rgba(239, 68, 68, 0.14); border: 1px solid var(--neg); color: #fecaca; }
-    .badge {
-      display: inline-block;
-      padding: 0.2rem 0.6rem;
-      border-radius: 999px;
-      font-weight: 700;
-      font-size: 0.85rem;
-      text-transform: uppercase;
-    }
+    .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; text-transform: uppercase; }
     .badge.pos { background: rgba(34, 197, 94, 0.2); color: var(--pos); }
     .badge.neg { background: rgba(239, 68, 68, 0.2); color: var(--neg); }
-    .bar-wrap { background: var(--bg); border-radius: 6px; overflow: hidden; height: 10px; margin: 0.35rem 0 0.7rem; }
+    .bar-wrap { background: var(--bg); border-radius: 6px; overflow: hidden; height: 10px; margin: 0.3rem 0 0.6rem; }
     .bar-pos { background: var(--pos); height: 100%; }
     .bar-neg { background: var(--neg); height: 100%; }
-    footer {
-      text-align: center;
-      padding: 1.5rem;
-      color: var(--muted);
-      font-size: 0.85rem;
-      border-top: 1px solid var(--border);
-      margin-top: 2rem;
+    footer { text-align: center; padding: 1.25rem; color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--border); margin-top: 1.5rem; }
+    footer a { color: var(--accent); }
+    @media (max-width: 600px) {
+      header { padding: 1rem; }
+      .grid { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>Movie Lakehouse Serving Platform</h1>
-    <p>Content-Based Recommender (TF-IDF Sparse CSR) &amp; Review Sentiment Analyzer (Variant B)</p>
+    <div>
+      <h1>Movie Lakehouse Serving Platform</h1>
+      <p>Content-Based + Hybrid Personal Recommender &amp; Review Sentiment Analyzer (v2)</p>
+    </div>
+    <div class="header-actions">
+      <button class="secondary" onclick="loadPersonal()">For You (<span id="likeCount">0</span> likes)</button>
+      <button class="danger" onclick="deleteMyData()">Delete My Data</button>
+    </div>
   </header>
 
   <main>
-    <!-- 1. Search & Recommendations -->
+    <!-- 1. Personal Recommendations -->
+    <section id="personalSection" style="display: none;">
+      <h2>For You — Hybrid Personal Recommendations</h2>
+      <div id="personalMeta" class="card-meta"></div>
+      <div id="personalResults" class="grid"></div>
+    </section>
+
+    <!-- 2. Search & Item Recommendations -->
     <section>
       <h2>1. Movie Search &amp; Recommendations</h2>
       <div class="row">
         <input id="searchInput" type="text" maxlength="100" placeholder="Search a movie title (e.g., The Dark Knight, Inception, Parasite)..." />
-        <select id="sortSelect" style="flex: 0 0 190px;">
+        <select id="sortSelect" style="flex: 0 0 180px;">
           <option value="final">Sort: Hybrid (Final Score)</option>
           <option value="similarity">Sort: Pure Cosine Similarity</option>
         </select>
@@ -157,11 +96,11 @@
       </div>
     </section>
 
-    <!-- 2. Sentiment Analysis -->
+    <!-- 3. Sentiment Analysis -->
     <section>
       <h2>2. Review Sentiment Analysis</h2>
       <textarea id="reviewInput" maxlength="5000" placeholder="Write or paste a movie review (recommended >= 10 words)..."></textarea>
-      <div class="row" style="margin-top: 0.75rem;">
+      <div class="row" style="margin-top: 0.7rem;">
         <button id="sentimentBtn" onclick="analyzeSentiment()">Analyze Sentiment</button>
       </div>
       <div id="sentimentOutput"></div>
@@ -170,24 +109,108 @@
 
   <footer>
     This product uses the TMDB API but is not endorsed or certified by TMDB.
+    &nbsp;|&nbsp; <a href="/privacy">Privacy Notice</a>
   </footer>
 
   <script>
     const POSTER_BASE = "https://image.tmdb.org/t/p/w185";
+    let userState = { likes: [], dislikes: [], watchlist: [] };
 
     function escapeHtml(str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
     function renderPoster(posterPath, title) {
-      if (posterPath) {
-        return `<img class="poster" src="${POSTER_BASE}${escapeHtml(posterPath)}" alt="${escapeHtml(title)}" loading="lazy" />`;
+      return posterPath
+        ? `<img class="poster" src="${POSTER_BASE}${escapeHtml(posterPath)}" alt="${escapeHtml(title)}" loading="lazy" />`
+        : `<div class="poster">No Poster</div>`;
+    }
+
+    async function refreshUserState() {
+      try {
+        const res = await fetch("/api/user/state");
+        if (res.ok) {
+          const data = await res.json();
+          userState = { likes: data.likes || [], dislikes: data.dislikes || [], watchlist: data.watchlist || [] };
+          document.getElementById("likeCount").textContent = userState.likes.length;
+        }
+      } catch (e) {}
+    }
+
+    function renderMovieCard(m, showRank = false) {
+      const liked = userState.likes.includes(m.movieId);
+      const inWl = userState.watchlist.includes(m.movieId);
+      const titlePrefix = showRank ? `#${m.rank} ` : "";
+      const scoreLine = m.similarity_score !== undefined ? `<div class="card-meta">Sim: ${m.similarity_score} | Final: ${m.final_score}</div>` : "";
+      return `
+        <div class="card">
+          ${renderPoster(m.poster_path, m.title)}
+          <div class="card-body">
+            <div class="card-title">${titlePrefix}${escapeHtml(m.title)} (${m.release_year || "N/A"})</div>
+            ${scoreLine}
+            <div class="card-meta">Rating: ${m.vote_average} (${m.vote_count} votes)</div>
+            <div class="card-meta">${escapeHtml(m.genres)}</div>
+            <div class="card-actions">
+              <button class="secondary ${liked ? "active-like" : ""}" onclick="toggleLike(${m.movieId})">${liked ? "Liked" : "Like"}</button>
+              <button class="secondary ${inWl ? "active-wl" : ""}" onclick="toggleWatchlist(${m.movieId})">${inWl ? "Saved" : "+ List"}</button>
+            </div>
+            <button class="rec-btn" ${m.recommendable === false ? "disabled" : ""} onclick="loadRecommendations(${m.movieId})">
+              ${m.recommendable === false ? "Pending Refresh" : "View Recommendations"}
+            </button>
+          </div>
+        </div>`;
+    }
+
+    async function toggleLike(movieId) {
+      const action = userState.likes.includes(movieId) ? "remove" : "like";
+      const res = await fetch("/api/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ movieId, action })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        userState = { likes: d.likes || [], dislikes: d.dislikes || [], watchlist: d.watchlist || [] };
+        document.getElementById("likeCount").textContent = userState.likes.length;
       }
-      return `<div class="poster">No Poster</div>`;
+    }
+
+    async function toggleWatchlist(movieId) {
+      const action = userState.watchlist.includes(movieId) ? "remove" : "add";
+      const res = await fetch("/api/watchlist", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ movieId, action })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        userState = { likes: d.likes || [], dislikes: d.dislikes || [], watchlist: d.watchlist || [] };
+      }
+    }
+
+    async function deleteMyData() {
+      const res = await fetch("/api/user/me", { method: "DELETE" });
+      if (res.ok) {
+        userState = { likes: [], dislikes: [], watchlist: [] };
+        document.getElementById("likeCount").textContent = "0";
+        document.getElementById("personalSection").style.display = "none";
+        document.getElementById("searchStatus").innerHTML = `<div class="notice">Your anonymous likes and watchlist have been deleted.</div>`;
+      }
+    }
+
+    async function loadPersonal() {
+      const sec = document.getElementById("personalSection");
+      const meta = document.getElementById("personalMeta");
+      const grid = document.getElementById("personalResults");
+      sec.style.display = "block";
+      meta.textContent = "Loading personal recommendations...";
+      grid.innerHTML = "";
+      try {
+        const res = await fetch("/api/recommend/personal?top_k=10");
+        const data = await res.json();
+        meta.textContent = `Strategy: ${data.strategy} (${data.weights}) | Latency: ${data.query_latency_ms} ms`;
+        grid.innerHTML = (data.recommendations || []).map(r => renderMovieCard(r, true)).join("");
+      } catch (e) {
+        meta.textContent = "Failed to load personal recommendations.";
+      }
     }
 
     async function searchMovies() {
@@ -195,42 +218,20 @@
       const statusEl = document.getElementById("searchStatus");
       const gridEl = document.getElementById("searchResults");
       const recSec = document.getElementById("recommendSection");
-      statusEl.innerHTML = "";
-      gridEl.innerHTML = "";
-      recSec.style.display = "none";
-
-      if (!q) {
-        statusEl.innerHTML = `<div class="error-box">Please enter a movie title to search.</div>`;
-        return;
-      }
-
+      statusEl.innerHTML = ""; gridEl.innerHTML = ""; recSec.style.display = "none";
+      if (!q) { statusEl.innerHTML = `<div class="error-box">Please enter a movie title to search.</div>`; return; }
+      statusEl.innerHTML = `<div class="notice">Searching...</div>`;
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=10`);
         const data = await res.json();
-        if (!res.ok) {
-          statusEl.innerHTML = `<div class="error-box">${escapeHtml(data.message || "Search failed.")}</div>`;
-          return;
-        }
-        if (data.notice) {
-          statusEl.innerHTML = `<div class="notice">${escapeHtml(data.notice)}</div>`;
-        }
+        statusEl.innerHTML = "";
+        if (!res.ok) { statusEl.innerHTML = `<div class="error-box">${escapeHtml(data.message || "Search failed.")}</div>`; return; }
+        if (data.notice) statusEl.innerHTML = `<div class="notice">${escapeHtml(data.notice)}</div>`;
         if (!data.results || data.results.length === 0) {
           statusEl.innerHTML += `<div class="notice">No movies found for "${escapeHtml(q)}".</div>`;
           return;
         }
-        gridEl.innerHTML = data.results.map(m => `
-          <div class="card">
-            ${renderPoster(m.poster_path, m.title)}
-            <div class="card-body">
-              <div class="card-title">${escapeHtml(m.title)} (${m.release_year || "N/A"})</div>
-              <div class="card-meta">Rating: ${m.vote_average} (${m.vote_count} votes)</div>
-              <div class="card-meta">${escapeHtml(m.genres)}</div>
-              <button ${m.recommendable ? "" : "disabled"} onclick="loadRecommendations(${m.movieId})">
-                ${m.recommendable ? "View Recommendations" : "Pending Pipeline Refresh"}
-              </button>
-            </div>
-          </div>
-        `).join("");
+        gridEl.innerHTML = data.results.map(m => renderMovieCard(m, false)).join("");
       } catch (err) {
         statusEl.innerHTML = `<div class="error-box">Network error while searching.</div>`;
       }
@@ -242,11 +243,7 @@
       const heading = document.getElementById("recommendHeading");
       const meta = document.getElementById("recommendMeta");
       const grid = document.getElementById("recommendResults");
-      recSec.style.display = "block";
-      heading.textContent = "Loading recommendations...";
-      meta.textContent = "";
-      grid.innerHTML = "";
-
+      recSec.style.display = "block"; heading.textContent = "Loading recommendations..."; meta.textContent = ""; grid.innerHTML = "";
       try {
         const res = await fetch(`/api/recommend/${movieId}?top_k=10&sort_by=${encodeURIComponent(sortBy)}`);
         const data = await res.json();
@@ -257,20 +254,9 @@
         }
         heading.textContent = `Top ${data.recommendations_count} Recommendations for "${data.target_movie.title}"`;
         meta.textContent = `Strategy: ${data.strategy.weights} | Query latency: ${data.query_latency_ms} ms`;
-        grid.innerHTML = data.recommendations.map(r => `
-          <div class="card">
-            ${renderPoster(r.poster_path, r.title)}
-            <div class="card-body">
-              <div class="card-title">#${r.rank} ${escapeHtml(r.title)} (${r.release_year || "N/A"})</div>
-              <div class="card-meta">Sim: ${r.similarity_score} | Final: ${r.final_score}</div>
-              <div class="card-meta">Rating: ${r.vote_average} (${r.vote_count} votes)</div>
-              <div class="card-meta">${escapeHtml(r.genres)}</div>
-            </div>
-          </div>
-        `).join("");
+        grid.innerHTML = data.recommendations.map(r => renderMovieCard(r, true)).join("");
       } catch (err) {
-        heading.textContent = "Error";
-        grid.innerHTML = `<div class="error-box">Network error loading recommendations.</div>`;
+        heading.textContent = "Error"; grid.innerHTML = `<div class="error-box">Network error loading recommendations.</div>`;
       }
     }
 
@@ -278,48 +264,36 @@
       const text = document.getElementById("reviewInput").value.trim();
       const outEl = document.getElementById("sentimentOutput");
       outEl.innerHTML = "";
-
-      if (!text) {
-        outEl.innerHTML = `<div class="error-box">Please enter a review to analyze.</div>`;
-        return;
-      }
-
+      if (!text) { outEl.innerHTML = `<div class="error-box">Please enter a review to analyze.</div>`; return; }
+      outEl.innerHTML = `<div class="notice">Analyzing...</div>`;
       try {
         const res = await fetch("/api/sentiment", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ review_text: text })
         });
         const data = await res.json();
-        if (!res.ok) {
-          outEl.innerHTML = `<div class="error-box">${escapeHtml(data.message || "Sentiment analysis failed.")}</div>`;
-          return;
-        }
+        if (!res.ok) { outEl.innerHTML = `<div class="error-box">${escapeHtml(data.message || "Sentiment analysis failed.")}</div>`; return; }
         const isPos = data.predicted_sentiment === "positive";
         const posPct = (data.probabilities.positive * 100).toFixed(2);
         const negPct = (data.probabilities.negative * 100).toFixed(2);
         outEl.innerHTML = `
           <div style="margin-top: 1rem;">
             <span class="badge ${isPos ? "pos" : "neg"}">${escapeHtml(data.predicted_sentiment)}</span>
-            <span class="card-meta" style="margin-left: 0.6rem;">
-              Confidence: <strong>${escapeHtml(data.confidence)}</strong> | Words: ${data.word_count} | Latency: ${data.latency_ms} ms
-            </span>
-            <div style="margin-top: 0.75rem; font-size: 0.9rem;">Positive: ${posPct}%</div>
+            <span class="card-meta" style="margin-left: 0.6rem;">Confidence: <strong>${escapeHtml(data.confidence)}</strong> | Words: ${data.word_count} | Latency: ${data.latency_ms} ms</span>
+            <div style="margin-top: 0.7rem; font-size: 0.9rem;">Positive: ${posPct}%</div>
             <div class="bar-wrap"><div class="bar-pos" style="width:${posPct}%"></div></div>
             <div style="font-size: 0.9rem;">Negative: ${negPct}%</div>
             <div class="bar-wrap"><div class="bar-neg" style="width:${negPct}%"></div></div>
             ${data.warning ? `<div class="warn-box"><strong>Low Confidence Warning:</strong> ${escapeHtml(data.warning)}</div>` : ""}
             ${data.short_text_warning ? `<div class="warn-box"><strong>Short Text Warning:</strong> ${escapeHtml(data.short_text_warning)}</div>` : ""}
-          </div>
-        `;
+          </div>`;
       } catch (err) {
         outEl.innerHTML = `<div class="error-box">Network error analyzing sentiment.</div>`;
       }
     }
 
-    document.getElementById("searchInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") searchMovies();
-    });
+    document.getElementById("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") searchMovies(); });
+    refreshUserState();
   </script>
 </body>
 </html>

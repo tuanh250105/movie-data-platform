@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Notice — Movie Lakehouse Platform</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f1f5f9; max-width: 760px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.6; }
+    a { color: #38bdf8; }
+    h1, h2 { color: #38bdf8; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.25rem; margin: 1rem 0; }
+  </style>
+</head>
+<body>
+  <h1>Privacy Notice</h1>
+  <div class="card">
+    <h2>1. Anonymous Cookie Identifier Only (No PII)</h2>
+    <p>This application assigns a random anonymous UUID stored in an <code>HttpOnly</code>, <code>SameSite=Lax</code> browser cookie (<code>ml_uid</code>). We do <strong>not</strong> collect your name, email, password, or any personally identifiable information.</p>
+  </div>
+  <div class="card">
+    <h2>2. Data Stored</h2>
+    <ul>
+      <li>Movie likes and dislikes (used to compute your hybrid personal recommendations).</li>
+      <li>Your saved watchlist movie IDs.</li>
+      <li>Anonymous click/impression logs for offline recommendation evaluation.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>3. Delete Your Data Anytime</h2>
+    <p>You can erase all data associated with your anonymous cookie at any time by clicking <strong>"Delete My Data"</strong> on the home page or sending <code>DELETE /api/user/me</code>. Deletion cascades immediately across all tables and clears the cookie.</p>
+  </div>
+  <p><a href="/">&larr; Back to Movie Lakehouse Platform</a></p>
+</body>
+</html>
