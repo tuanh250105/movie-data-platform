@@ -70,15 +70,21 @@ class TestBronzeReviewRatingHandling(unittest.TestCase):
         self.assertEqual(rows[1]["sentiment"], "negative")
 
     def test_train_sentiment_general_rule_drops_unseen_7_and_nan(self):
-        flags_path = os.path.join(PROJECT_ROOT, "data", "raw", "reviews_rating_flags.csv")
-        df_sample = pd.DataFrame([
-            {"review_id": "brand_new_unseen_7", "rating": 7.0, "sentiment_label": "positive"},
-            {"review_id": "brand_new_nan", "rating": None, "sentiment_label": "unlabeled"},
-            {"review_id": "brand_new_8", "rating": 8.0, "sentiment_label": "positive"},
-            {"review_id": "brand_new_3", "rating": 3.0, "sentiment_label": "negative"},
-        ])
-        mask = get_unreliable_mask(df_sample, flags_path)
-        self.assertEqual(mask.tolist(), [True, True, False, False])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            flags_path = os.path.join(tmpdir, "reviews_rating_flags.csv")
+            pd.DataFrame([
+                {"review_id": "confirmed_real_7", "rating_is_null": False, "tmdb_rating": 7.0},
+                {"review_id": "confirmed_null_7", "rating_is_null": True, "tmdb_rating": ""},
+            ]).to_csv(flags_path, index=False)
+            df_sample = pd.DataFrame([
+                {"review_id": "brand_new_unseen_7", "rating": 7.0, "sentiment_label": "positive"},
+                {"review_id": "brand_new_nan", "rating": None, "sentiment_label": "unlabeled"},
+                {"review_id": "confirmed_real_7", "rating": 7.0, "sentiment_label": "positive"},
+                {"review_id": "brand_new_8", "rating": 8.0, "sentiment_label": "positive"},
+                {"review_id": "brand_new_3", "rating": 3.0, "sentiment_label": "negative"},
+            ])
+            mask = get_unreliable_mask(df_sample, flags_path)
+            self.assertEqual(mask.tolist(), [True, True, False, False, False])
 
     def test_e2e_sandbox_unrated_review_bronze_to_silver_to_sentiment_mask(self):
         """
