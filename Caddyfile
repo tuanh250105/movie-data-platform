@@ -1,0 +1,20 @@
+# Production Caddyfile — automatic HTTPS via Let's Encrypt when DOMAIN is set.
+# For local testing without a public domain, set CADDY_DOMAIN=:80.
+{$CADDY_DOMAIN::80} {
+    encode gzip zstd
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    reverse_proxy movie-serving-api:5000 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        health_uri /api/health
+        health_interval 30s
+        health_timeout 5s
+    }
+}

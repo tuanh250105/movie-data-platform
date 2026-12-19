@@ -19,9 +19,9 @@ RUN pip install --no-cache-dir -r requirements-serving.txt
 COPY src/ ./src/
 COPY models/ ./models/
 
-# Create non-root user (uid 1000) and writable data/raw mount point for Slow-Path
+# Create non-root user (uid 1000) and writable mount points for Slow-Path & SQLite user store
 RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser \
-    && mkdir -p /app/data/raw \
+    && mkdir -p /app/data/raw /app/data/user \
     && chown -R appuser:appuser /app
 
 USER appuser

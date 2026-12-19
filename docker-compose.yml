@@ -12,6 +12,12 @@ services:
     environment:
       - API_HOST=0.0.0.0
       - API_PORT=5000
+      - FAST_PATH_ALLOW_WRITE=${FAST_PATH_ALLOW_WRITE:-false}
+      - USER_DB_PATH=/app/data/user/users.db
     volumes:
       - ./data/raw:/app/data/raw
+      - user_data:/app/data/user
     restart: unless-stopped
+
+volumes:
+  user_data:
