@@ -6,12 +6,12 @@ services:
     container_name: movie-serving-api
     ports:
       - "5000:5000"
+    env_file:
+      - path: .env
+        required: false
     environment:
       - API_HOST=0.0.0.0
       - API_PORT=5000
+    volumes:
+      - ./data/raw:/app/data/raw
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3

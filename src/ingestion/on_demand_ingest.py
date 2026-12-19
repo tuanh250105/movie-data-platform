@@ -6,25 +6,36 @@ searched by the user on the fly (Fast-Path Serving + Slow-Path Bronze Append).
 
 import os
 import csv
-import json
 import threading
 from typing import Dict, Optional, Set
 
 try:
-    from .tmdb_client import get_tmdb
+    from .tmdb_client import get_tmdb, sanitize_log_message
     from .bronze_schema import COLUMNS, build_bronze_rows
 except ImportError:
-    from tmdb_client import get_tmdb
+    from tmdb_client import get_tmdb, sanitize_log_message
     from bronze_schema import COLUMNS, build_bronze_rows
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RAW_DATA_DIR = os.getenv("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
-os.makedirs(RAW_DATA_DIR, exist_ok=True)
-
 MOVIES_CSV = os.path.join(RAW_DATA_DIR, "movies_metadata.csv")
+
+# Fast-Path network bounds (keep serving requests responsive)
+FAST_PATH_TIMEOUT_SECONDS = 5.0
+FAST_PATH_RETRIES = 1
 
 _lock = threading.Lock()
 _known_ids: Set[str] = set()
+
+
+def is_bronze_mounted() -> bool:
+    """
+    Returns True if the Bronze storage directory is present and contains an
+    existing non-empty movies_metadata.csv (prevents writing orphan 1-row CSVs
+    inside containers without ./data/raw mounted).
+    """
+    return os.path.isfile(MOVIES_CSV) and os.path.getsize(MOVIES_CSV) > 0
+
 
 def _init_known_ids():
     global _known_ids
@@ -37,10 +48,13 @@ def _init_known_ids():
             print(f"[On-Demand] Warning: Could not preload existing IDs: {e}")
             _known_ids = set()
 
+
 _init_known_ids()
+
 
 def append_dict_to_csv(filepath: str, data_dict: Dict, table_name: str):
     """Appends a single dictionary record to a CSV file with strict schema validation."""
+    os.makedirs(os.path.dirname(filepath), exist_ok=True)
     expected_header = COLUMNS[table_name]
     file_exists = os.path.exists(filepath) and os.path.getsize(filepath) > 0
 
@@ -62,18 +76,33 @@ def append_dict_to_csv(filepath: str, data_dict: Dict, table_name: str):
             writer.writeheader()
         writer.writerow(data_dict)
 
-def fetch_and_cache_movie_on_demand(query: str) -> Optional[Dict]:
+
+def fetch_and_cache_movie_on_demand(
+    query: str,
+    timeout: float = FAST_PATH_TIMEOUT_SECONDS,
+    retries: int = FAST_PATH_RETRIES,
+) -> Optional[Dict]:
     """
     Dynamically searches TMDb for a query string, fetches its metadata and reviews,
     appends it to raw Bronze layer storage (all 6 tables), and returns details for Fast-Path serving.
     """
     print(f"[On-Demand Ingestion] Searching TMDb for: '{query}'...")
-    
-    search_res = get_tmdb("/search/movie", params={"query": query, "page": 1})
+
+    search_res = get_tmdb(
+        "/search/movie",
+        params={"query": query, "page": 1},
+        retries=retries,
+        timeout=timeout,
+    )
     results = search_res.get("results", [])
-    
+
     if not results:
-        search_tv = get_tmdb("/search/tv", params={"query": query, "page": 1})
+        search_tv = get_tmdb(
+            "/search/tv",
+            params={"query": query, "page": 1},
+            retries=retries,
+            timeout=timeout,
+        )
         results = search_tv.get("results", [])
         media_type = "tv"
     else:
@@ -88,16 +117,29 @@ def fetch_and_cache_movie_on_demand(query: str) -> Optional[Dict]:
 
     # Fast-Path check: Return immediately without disk writes if ID already known in Bronze
     if movie_id in _known_ids:
-        print(f"[On-Demand] Movie ID {movie_id} ('{top_item.get('title') or top_item.get('name')}') already exists in Bronze. Returning cached record.")
+        print(
+            f"[On-Demand] Movie ID {movie_id} ('{top_item.get('title') or top_item.get('name')}') "
+            "already exists in Bronze. Returning cached record."
+        )
         endpoint = f"/{media_type}/{movie_id}"
-        details = get_tmdb(endpoint, params={"append_to_response": "credits,keywords,reviews"})
+        details = get_tmdb(
+            endpoint,
+            params={"append_to_response": "credits,keywords,reviews"},
+            retries=retries,
+            timeout=timeout,
+        )
         if details:
             rows = build_bronze_rows(details, media_type=media_type)
             return rows["movies_metadata"][0]
         return top_item
 
     endpoint = f"/{media_type}/{movie_id}"
-    details = get_tmdb(endpoint, params={"append_to_response": "credits,keywords,reviews"})
+    details = get_tmdb(
+        endpoint,
+        params={"append_to_response": "credits,keywords,reviews"},
+        retries=retries,
+        timeout=timeout,
+    )
     if not details:
         print(f"[On-Demand] Failed to fetch details for {media_type} ID: {movie_id}")
         return None
@@ -131,15 +173,23 @@ def fetch_and_cache_movie_on_demand(query: str) -> Optional[Dict]:
                 pending_tables.remove(tbl_name)
 
             _known_ids.add(movie_id)
-            print(f"[On-Demand] Successfully ingested and cached '{movie_record['title']}' across all 6 Bronze tables.")
+            print(
+                f"[On-Demand] Successfully ingested and cached '{movie_record['title']}' "
+                "across all 6 Bronze tables."
+            )
         except Exception as e:
-            print(f"[On-Demand] ERROR appending data: {e}. Successfully written: {written_tables}. Pending: {pending_tables}")
+            print(
+                f"[On-Demand] ERROR appending data: {sanitize_log_message(str(e))}. "
+                f"Successfully written: {written_tables}. Pending: {pending_tables}"
+            )
             raise e
 
     return movie_record
 
+
 if __name__ == "__main__":
     import sys
+
     search_term = sys.argv[1] if len(sys.argv) > 1 else "Everything Everywhere All at Once"
     res = fetch_and_cache_movie_on_demand(search_term)
     if res:

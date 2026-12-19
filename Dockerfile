@@ -1,7 +1,7 @@
 # =============================================================================
 # Movie Lakehouse & Recommendation Platform - Serving API Dockerfile
 # =============================================================================
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 # Prevent Python from writing .pyc files and enable unbuffered logging
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,26 +11,26 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install minimal system dependencies for health checks and fast math libs
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+# Install slim serving dependencies only
+COPY requirements-serving.txt .
+RUN pip install --no-cache-dir -r requirements-serving.txt
 
-# Install Python requirements
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Copy application code, precomputed models, and Gold lakehouse data
+# Copy application code and precomputed model artifacts (data/gold not required at runtime)
 COPY src/ ./src/
 COPY models/ ./models/
-COPY data/gold/ ./data/gold/
 
-# Expose serving port
+# Create non-root user (uid 1000) and writable data/raw mount point for Slow-Path
+RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser \
+    && mkdir -p /app/data/raw \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
 EXPOSE 5000
 
-# Container healthcheck against /api/health endpoint
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:5000/api/health || exit 1
+# Container healthcheck using Python stdlib urllib (no curl / apt-get required)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health', timeout=3)" || exit 1
 
-# Launch Flask REST API
-CMD ["python", "src/serving/app.py"]
+# Launch Gunicorn WSGI production server (1 worker + 4 threads keeps a single model copy & rate limiter in RAM)
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "--timeout", "60", "--chdir", "src/serving", "app:app"]
