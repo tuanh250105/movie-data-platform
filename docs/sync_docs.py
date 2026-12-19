@@ -165,7 +165,7 @@ TARGET_FILES = [
 ]
 
 _BLOCK_RE = re.compile(
-    r"(<!-- AUTO:BEGIN ([A-Z0-9_]+) -->\r?\n)(.*?)(\r?\n<!-- AUTO:END \2 -->)",
+    r"(<!-- AUTO:BEGIN ([A-Z0-9_]+) -->\r?\n)(.*?)(\r?\n?<!-- AUTO:END \2 -->)",
     re.DOTALL,
 )
 

@@ -1,0 +1,53 @@
+# Changelog & Release Notes
+
+Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehouse Platform** được ghi lại tại đây.
+
+---
+
+## [v2.0] — Unreleased (nhánh `feature/product-v2`, chờ duyệt phát hành)
+
+### Tính năng chính
+- **Nền tảng dữ liệu DuckDB + Delta Lake (không JVM)**:
+  - Bổ sung `src/pipeline/transform_silver_duckdb.py` (`--engine duckdb|pandas`, giữ 100% parity `15.871` phim / `14.618` review / `MD5 metadata_soup = e021bec75356abe06a0aa74b942d6448`, `34/42` cột Silver = `81,0%` SQL thuần, `8/42` cột = `19,0%` UDF Python phẳng hóa JSON).
+  - Bổ sung `src/ingestion/delta_bronze.py` hỗ trợ ACID `MERGE` (idempotent upsert) và Time Travel cho tầng Bronze; lưu trữ `spark_session.py` sang `docs/future/spark_session.py`.
+- **Lưu trữ người dùng ẩn danh & Gợi ý cá nhân hóa lai**:
+  - `src/serving/user_store.py` (SQLite Zero-PII, khởi tạo lười khi dùng lần đầu — không tạo tệp trong `data/` lúc import/test): cookie ẩn danh `ml_uid` (`HttpOnly`, `SameSite=Lax`, `Secure` qua HTTPS), endpoints `/api/user/state`, `/api/feedback`, `/api/watchlist`, `/api/impressions`, `DELETE /api/user/me` (xóa tầng toàn bộ 4 bảng), và trang quyền riêng tư `GET /privacy`.
+  - Tách trọng số sản phẩm theo bài toán: `/api/recommend/<id>` giữ `0,90 / 0,08 / 0,02` (khớp 10/10 baseline v1.0); `/api/recommend/personal` dùng `0,50 / 0,25 / 0,25` (TMDb Bayesian `vote_average` `m=50` + `log1p(vote_count)`).
+- **Làm mới dữ liệu, Quản lý phiên bản & Chống ghi chồng**:
+  - `src/pipeline/refresh_pipeline.py` + `tools/run_refresh.sh`: cào phim mới → Bronze → Silver DuckDB → Gold → huấn luyện staging → rào chắn SLA (`validate_gold.py`) → promote nguyên tử → đăng ký phiên bản (`src/models/model_registry.py`, hỗ trợ `--rollback`) → hot reload không dừng dịch vụ (`POST /api/admin/reload`).
+  - `src/pipeline/pipeline_lock.py`: khóa tệp OS không chặn (`fcntl.flock` / `msvcrt.locking`, tự nhả khi `kill -9`), chặn refresh chạy chồng (mã thoát `2`) và trả `HTTP 200 maintenance_locked` cho Fast-Path khi đang bảo trì.
+- **Bảo mật, Triển khai & Kiểm thử**:
+  - `docker-compose.prod.yml` + `Caddyfile`: chặn cứng `/api/admin/*` từ bên ngoài (`403 Forbidden`), `ProxyFix` tin cậy đúng 1 proxy (`TRUSTED_PROXY_COUNT=1`), so sánh token thời gian hằng (`hmac.compare_digest`), chống CSRF theo `Origin`/`Referer`, `FAST_PATH_ALLOW_WRITE=false` mặc định cho bản công khai, non-root `appuser` (`uid=1000`).
+  - `/api/health` mở rộng: `model_version`, `data_timestamp`, `last_refresh_success_at`, `last_refresh_status`, `data_age_seconds`.
+  - `tools/backup_restore.py` (SQLite Online Backup + SHA-256), GitHub Actions CI (`.github/workflows/ci.yml`), bộ kiểm thử nâng từ 15 lên **29 unit tests** (đều đạt trên Windows và Linux `python:3.14-slim`).
+
+### Kết quả đánh giá chính (trên MovieLens `ml-latest-small`, 600 user, 60/20/20 theo thời gian, bootstrap 1.000 lần)
+- **Độ phủ khớp nối**: `5.005 / 9.724` phim (`51,47%`), `82.247 / 100.836` lượt đánh giá (`81,57%`).
+- **Baseline phổ biến**:
+  - `most_popular` (TMDb `vote_count`): `NDCG@10 = 0,0392 [0,0320; 0,0475]`, `HR@10 = 0,2400`, độ phủ `0,76%`.
+  - `most_popular_train_only` (lượt đánh giá tập train, không rò rỉ): `NDCG@10 = 0,0727 [0,0623; 0,0836]`, `HR@10 = 0,3300 [0,2933; 0,3683]`, độ phủ `1,10%`, đa dạng `0,9688`.
+- **Mô hình triển khai**:
+  - `/api/recommend/<id>` (`0,90/0,08/0,02`, phim tương tự): `NDCG@10 = 0,0173 [0,0129; 0,0226]`, `HR@10 = 0,1117` trên bài toán *"phim kế tiếp"* (khác loại bài toán; trùng thể loại mô tả `88,03%`).
+  - `/api/recommend/personal` (`0,50/0,25/0,25`, TMDb Bayesian + `log1p(vote_count)`): `NDCG@10 = 0,0710 [0,0613; 0,0815]`, `HR@10 = 0,3533 [0,3183; 0,3900]`, độ phủ `5,23%`, đa dạng `0,9332` — **tương đương** `most_popular_train_only` về độ chính xác (paired bootstrap `-0,0017 [-0,0138; 0,0094]`, KHÔNG vượt).
+- **Mốc tham chiếu nghiên cứu (không triển khai)**:
+  - `profile_hybrid_leak_free` (`0,60/0,20/0,20`, train-only): `NDCG@10 = 0,0841 [0,0733; 0,0951]`, độ phủ `3,94%`.
+  - `item_knn_user_cf` (Lọc cộng tác train-only, `shrink=0, k=all`): `NDCG@10 = 0,0870 [0,0760; 0,0981]`, `HR@10 = 0,3967`, độ phủ `10,57%` (gấp ~3× TF-IDF thuần `0,0292`, không khác bản lai không rò rỉ có ý nghĩa: `+0,0030 [-0,0081; 0,0144]`).
+- **Tài nguyên Docker (`movie-serving-api:v2`, `923 MB`)**: RAM `223,7 MiB` lúc chờ / `252,5 MiB` lúc tải (`docker stats`); đề xuất tối thiểu `512 MiB RAM / 1 vCPU`.
+- **Benchmark Silver ETL (5 lần xen kẽ)**: Pandas trung vị `8,61 s` (`5,77–11,56 s`), DuckDB không Delta `9,21 s` (`6,89–11,07 s`) — không phân biệt được tốc độ; DuckDB + Delta `12,69 s` (`7,70–14,35 s`) có xu hướng chậm hơn.
+
+### Hạn chế đã biết
+- Sentiment Biến thể B (`Macro F1 = 80,40%`, `ROC-AUC = 0,9061` trên clean test) vẫn đạt `7/20` trên bộ câu phủ định ngắn và chưa xử lý tốt mỉa mai.
+- `/api/recommend/personal` dùng `vote_count` tích lũy của TMDb (có nguy cơ rò rỉ thời gian ở đánh giá offline) và chỉ tương đương baseline phổ biến về độ chính xác; muốn vượt cần thêm Item-kNN huấn luyện từ phản hồi người dùng sản phẩm khi đủ dữ liệu (MovieLens chỉ để đánh giá).
+- `.github/workflows/refresh.yml` chỉ là kiểm tra CLI mẫu vì `data/` không nằm trong git.
+- Xem chi tiết đầy đủ tại [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+### Chưa kiểm chứng
+- Chạy lịch `systemd timer` / `cron` thực tế trên máy chủ **VPS Linux thật** (mới kiểm chứng `tools/run_refresh.sh` trong container Linux `python:3.14-slim`).
+- Chứng chỉ **HTTPS Let's Encrypt với tên miền công khai thật** và độ trễ người dùng qua mạng Internet (mới kiểm chứng Caddy HTTPS cục bộ với `localhost`).
+- Phân tách **rate limit theo IP khách thật** trên VPS Linux (Docker Desktop che IP khách bằng cổng mạng `172.18.0.1`).
+- Chạy **GitHub Actions CI** trực tiếp trên remote GitHub (sẽ xác minh sau khi push `feature/product-v2`).
+
+---
+
+## [v1.0-thesis] — 2026-12-19
+- Hoàn thiện 5 tầng Medallion Lakehouse (Bronze/Silver/Gold), Recommender TF-IDF CSR + `argpartition`, Sentiment Biến thể B + kiểm định chéo 5×3, Flask/Gunicorn Docker `python:3.14-slim`, đồng bộ tự động `docs/facts.json` và 15 unit tests.

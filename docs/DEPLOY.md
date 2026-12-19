@@ -90,9 +90,11 @@ python tools/backup_restore.py --restore backups/lakehouse_backup_<TIMESTAMP>.ta
 - Mọi tác vụ ghi Bronze/Silver/Gold/models (`refresh_pipeline.py` và Fast-Path `on_demand_ingest.py`) đều xin khóa tệp OS độc quyền không chặn (non-blocking `fcntl.flock` trên Linux / `msvcrt.locking` trên Windows) tại `<BRONZE_DIR>/.pipeline.lock`.
 - Nếu hai lần `refresh_pipeline.py` chạy chồng nhau: tiến trình thứ hai thoát ngay với mã lỗi **`2`** (`[REFRESH LOCK BUSY]`) mà không làm hỏng dữ liệu hay ghi đè `refresh_status.json`.
 - Nếu Fast-Path nhận yêu cầu trong lúc đang chạy làm mới: `/api/search` trả `HTTP 200` với `source: "maintenance_locked"` và thông báo bảo trì thay vì ghi dở dang.
-- Khóa được hệ điều hành tự nhả khi tiến trình kết thúc hoặc sập bất thường.
+- Khóa được hệ điều hành tự nhả khi tiến trình kết thúc hoặc bị dừng đột ngột (`kill -9` / `SIGKILL`, đã kiểm chứng thực tế trên Linux `python:3.14-slim`).
+- **Kiểm chứng qua ranh giới container**: Hai container Linux cùng mount chung **Docker named volume** hoặc **bind mount Windows (WSL2)** đều thấy khóa `fcntl.flock` của nhau (`CROSS_CONTAINER_LOCK_SEEN=True`). Tuy nhiên, tiến trình chạy trực tiếp trên Windows host (`msvcrt`) và container Linux (`fcntl`) không dùng chung hệ khóa qua ranh giới WSL2/NTFS — do đó trong môi trường production Linux cần dùng **ổ đĩa cục bộ Linux hoặc Docker named volume** cho thư mục dữ liệu chung.
 
 ### B. Script chạy thật & Ví dụ `systemd` / `cron`
+*(Lưu ý: `tools/run_refresh.sh` đã kiểm chứng chạy thực tế trong container Linux `python:3.14-slim`; cấu hình `systemd timer` và `cron` dưới đây là mẫu chuẩn, **chưa kiểm chứng trên máy chủ VPS Linux thật**.)*
 ```bash
 # Chạy thủ công / kiểm thử trên Linux VPS (đọc TMDB_API_KEY & ADMIN_RELOAD_TOKEN từ .env, không in ra log)
 chmod +x tools/run_refresh.sh
