@@ -384,15 +384,6 @@ def search_movies():
     fp_state = _get_fast_path_status()
     if not fp_state["enabled"]:
         elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
-        if not has_tmdb_api_key():
-            return jsonify({
-                "status": "error",
-                "error_code": "FAST_PATH_UNAVAILABLE",
-                "query": query,
-                "source": "cache_miss",
-                "latency_ms": elapsed_ms,
-                "message": "Fast-Path TMDb lookup is disabled because TMDB_API_KEY is not configured.",
-            }), 503
         return jsonify({
             "status": "success",
             "query": query,
@@ -447,13 +438,14 @@ def search_movies():
         elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
         app.logger.warning("Fast-Path unavailable: %s", sanitize_log_message(str(e)))
         return jsonify({
-            "status": "error",
-            "error_code": "FAST_PATH_UNAVAILABLE",
+            "status": "success",
             "query": query,
             "source": "cache_miss",
+            "count": 0,
             "latency_ms": elapsed_ms,
-            "message": "Fast-Path TMDb lookup is unavailable: TMDB_API_KEY is not configured.",
-        }), 503
+            "results": [],
+            "notice": "Fast-Path is disabled: TMDB_API_KEY is not configured.",
+        }), 200
     except Exception as e:
         elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
         app.logger.exception("Fast-Path fetch failed: %s", sanitize_log_message(str(e)))

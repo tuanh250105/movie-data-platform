@@ -51,7 +51,7 @@ class TestServingAPI(unittest.TestCase):
         for bad_q in ["[", "(", "*", "Spider-Man (", ".*?"]:
             with patch.object(serving_app, "has_tmdb_api_key", return_value=False):
                 res = self.client.get(f"/api/search?q={bad_q}")
-                self.assertIn(res.status_code, (200, 503))
+                self.assertEqual(res.status_code, 200)
                 self.assertIsInstance(res.get_json(), dict)
 
     def test_search_valid_match_uses_unified_schema(self):
@@ -91,9 +91,11 @@ class TestServingAPI(unittest.TestCase):
             self.assertEqual(health["fast_path_ingest"]["status"], "DISABLED")
 
             res = self.client.get("/api/search?q=zzz_nonexistent_movie_xyz_12345")
-            self.assertEqual(res.status_code, 503)
+            self.assertEqual(res.status_code, 200)
             data = res.get_json()
-            self.assertEqual(data["error_code"], "FAST_PATH_UNAVAILABLE")
+            self.assertEqual(data["source"], "cache_miss")
+            self.assertEqual(data["count"], 0)
+            self.assertIn("TMDB_API_KEY", data.get("notice", ""))
 
     def test_fast_path_mocked_returns_unrecommendable_and_not_in_model_yet(self):
         fake_movie = {
