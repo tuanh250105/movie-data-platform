@@ -131,6 +131,92 @@ class MovieRecommender:
 
         return results
 
+    def recommend_for_profile(
+        self,
+        liked_movie_ids,
+        disliked_movie_ids=None,
+        top_k: int = 10,
+        weights=(0.80, 0.12, 0.08),
+    ):
+        """
+        Hybrid personal recommendation using a user taste profile:
+        L2-normalized mean TF-IDF vector of liked movies (optionally subtracting 0.25x
+        mean disliked vector), combined with normalized rating & popularity weights
+        calibrated on the MovieLens validation set.
+        Falls back to top quality/popular catalog movies for cold-start users (0 valid likes).
+        """
+        start_t = time.time()
+        liked_indices = [self.id_to_idx[int(m)] for m in (liked_movie_ids or []) if int(m) in self.id_to_idx]
+        disliked_indices = [self.id_to_idx[int(m)] for m in (disliked_movie_ids or []) if int(m) in self.id_to_idx]
+        exclude_set = set(liked_indices) | set(disliked_indices)
+
+        n_items = len(self.movies_df)
+        if top_k <= 0 or n_items == 0:
+            return [], "empty_catalog"
+
+        if not liked_indices:
+            # Cold-start fallback: rank by precomputed quality/popularity score
+            ranking_scores = self._quality.copy()
+            for ex in exclude_set:
+                ranking_scores[ex] = -1.0
+            k = min(top_k, n_items)
+            part = np.argpartition(ranking_scores, -k)[-k:]
+            top_indices = part[np.argsort(ranking_scores[part])[::-1]]
+            elapsed_ms = round((time.time() - start_t) * 1000, 2)
+            sim_vector = np.zeros(n_items, dtype=np.float64)
+            final_scores = ranking_scores
+            strategy = "cold_start_fallback"
+        else:
+            prof = np.asarray(self.tfidf_matrix[liked_indices].mean(axis=0)).ravel()
+            if disliked_indices:
+                neg_prof = np.asarray(self.tfidf_matrix[disliked_indices].mean(axis=0)).ravel()
+                prof = prof - 0.25 * neg_prof
+            norm = np.linalg.norm(prof)
+            if norm > 0:
+                prof = prof / norm
+
+            sim_vector = np.asarray(self.tfidf_matrix.dot(prof)).ravel()
+            w_sim, w_rat, w_pop = weights
+            vote_avg = self.movies_df["vote_average"].values
+            pop = self.movies_df["popularity"].values
+            quality = w_rat * np.clip(vote_avg / 10.0, 0.0, 1.0) + w_pop * np.clip(pop / 100.0, 0.0, 1.0)
+            final_scores = w_sim * sim_vector + quality
+            for ex in exclude_set:
+                final_scores[ex] = -1.0
+
+            k = min(top_k, n_items)
+            part = np.argpartition(final_scores, -k)[-k:]
+            top_indices = part[np.argsort(final_scores[part])[::-1]]
+            elapsed_ms = round((time.time() - start_t) * 1000, 2)
+            strategy = "hybrid_user_profile"
+
+        results = []
+        for rank, idx in enumerate(top_indices, 1):
+            if idx in exclude_set:
+                continue
+            row = self.movies_df.iloc[idx]
+            raw_poster = row.get("poster_path", "")
+            poster_path = "" if pd.isna(raw_poster) else str(raw_poster)
+            raw_vc = row.get("vote_count", 0)
+            vote_count = 0 if pd.isna(raw_vc) else int(raw_vc)
+            results.append({
+                "rank": rank,
+                "movieId": int(row["id"]),
+                "title": row["title"],
+                "release_year": int(row.get("release_year", 0)),
+                "genres": row.get("genres_clean", ""),
+                "director": row.get("director_clean", ""),
+                "language": row.get("original_language", ""),
+                "vote_average": float(row.get("vote_average", 0.0)),
+                "vote_count": vote_count,
+                "popularity": float(row.get("popularity", 0.0)),
+                "poster_path": poster_path,
+                "similarity_score": round(float(sim_vector[idx]), 4),
+                "final_score": round(float(final_scores[idx]), 4),
+                "query_time_ms": elapsed_ms,
+            })
+        return results, strategy
+
 def train_recommender():
     print("Training Content-Based Recommendation Model...\n", flush=True)
 
