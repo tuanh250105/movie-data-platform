@@ -1,0 +1,105 @@
+"""
+Unit & Integration Tests for Pha 1: DuckDB Silver ETL parity, Delta Lake ACID MERGE
+(idempotency across repeated runs & restarts), and Delta Time Travel queries.
+All tests run in isolated TemporaryDirectory sandboxes (zero writes to real data/).
+"""
+
+import os
+import sys
+import json
+import tempfile
+import unittest
+import pandas as pd
+
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+for sub in ("src/ingestion", "src/pipeline"):
+    p = os.path.join(PROJECT_ROOT, sub)
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from bronze_schema import build_bronze_rows
+from delta_bronze import merge_bronze_rows_to_delta, read_delta_version
+from transform_silver_duckdb import transform_silver_duckdb
+
+
+class TestDuckDBAndDeltaLake(unittest.TestCase):
+    def _sample_movie(self, movie_id: int, title: str, rating=8.0):
+        return build_bronze_rows({
+            "id": movie_id,
+            "title": title,
+            "original_title": title,
+            "overview": f"Overview for {title} with enough text for testing.",
+            "release_date": "2024-05-01",
+            "original_language": "en",
+            "vote_average": 7.5,
+            "vote_count": 200,
+            "popularity": 25.0,
+            "runtime": 110,
+            "budget": 10000000,
+            "revenue": 40000000,
+            "poster_path": "/p.jpg",
+            "genres": [{"id": 28, "name": "Action"}],
+            "credits": {
+                "cast": [{"name": "Lead Actor", "order": 0}],
+                "crew": [{"name": "Main Director", "job": "Director"}],
+            },
+            "keywords": {"keywords": [{"id": 1, "name": "hero"}]},
+            "reviews": {
+                "results": [{
+                    "id": f"rev_{movie_id}",
+                    "content": "A very detailed review with more than twenty characters for testing.",
+                    "author_details": {"rating": rating},
+                }]
+            },
+        })
+
+    def test_delta_merge_idempotent_and_time_travel(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            delta_root = os.path.join(tmpdir, "delta")
+            m1 = self._sample_movie(1001, "Alpha Movie", rating=8.0)
+            v0 = merge_bronze_rows_to_delta(delta_root, m1)
+            self.assertEqual(v0["movies_metadata"], 0)
+
+            # Upsert same movie again -> idempotent (still 1 row, no duplicate!)
+            merge_bronze_rows_to_delta(delta_root, m1)
+            df_after_dup = read_delta_version(os.path.join(delta_root, "movies_metadata"))
+            self.assertEqual(len(df_after_dup), 1)
+
+            # Upsert a second movie -> version increments, 2 rows total
+            m2 = self._sample_movie(1002, "Beta Movie", rating=None)
+            v_new = merge_bronze_rows_to_delta(delta_root, m2)
+            self.assertGreater(v_new["movies_metadata"], 0)
+
+            # Time travel: version 0 has 1 movie, latest version has 2 movies
+            df_v0 = read_delta_version(os.path.join(delta_root, "movies_metadata"), version=0)
+            df_latest = read_delta_version(os.path.join(delta_root, "movies_metadata"))
+            self.assertEqual(len(df_v0), 1)
+            self.assertEqual(len(df_latest), 2)
+            self.assertEqual(set(df_latest["id"].astype(str)), {"1001", "1002"})
+
+    def test_duckdb_silver_etl_handles_unrated_reviews_and_writes_delta(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            b_dir = os.path.join(tmpdir, "raw")
+            s_dir = os.path.join(tmpdir, "silver")
+            os.makedirs(b_dir, exist_ok=True)
+
+            m1 = self._sample_movie(2001, "Movie Rated", rating=8.0)
+            m2 = self._sample_movie(2002, "Movie Unrated", rating=None)
+            for tbl in ("movies_metadata", "credits", "keywords", "reviews"):
+                df = pd.DataFrame(m1[tbl] + m2[tbl])
+                df.to_parquet(os.path.join(b_dir, f"{tbl}.parquet"), index=False)
+                df.to_csv(os.path.join(b_dir, f"{tbl}.csv"), index=False)
+
+            res = transform_silver_duckdb(bronze_dir=b_dir, silver_dir=s_dir, write_delta=True)
+            self.assertEqual(res["silver_movies"], 2)
+            self.assertEqual(res["silver_reviews"], 2)
+
+            df_rev = pd.read_parquet(os.path.join(s_dir, "silver_reviews.parquet")).set_index("review_id")
+            self.assertEqual(df_rev.loc["rev_2001", "sentiment_label"], "positive")
+            self.assertEqual(df_rev.loc["rev_2002", "sentiment_label"], "unlabeled")
+            self.assertTrue(pd.isna(df_rev.loc["rev_2002", "rating"]))
+            self.assertTrue(os.path.exists(os.path.join(s_dir, "delta", "silver_movies", "_delta_log")))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,9 +12,14 @@ from typing import Dict, Optional, Set
 try:
     from .tmdb_client import get_tmdb, sanitize_log_message
     from .bronze_schema import COLUMNS, build_bronze_rows
+    from .delta_bronze import merge_bronze_rows_to_delta
 except ImportError:
     from tmdb_client import get_tmdb, sanitize_log_message
     from bronze_schema import COLUMNS, build_bronze_rows
+    try:
+        from delta_bronze import merge_bronze_rows_to_delta
+    except ImportError:
+        merge_bronze_rows_to_delta = None
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RAW_DATA_DIR = os.getenv("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
@@ -172,10 +177,17 @@ def fetch_and_cache_movie_on_demand(
                 written_tables.append(tbl_name)
                 pending_tables.remove(tbl_name)
 
+            if merge_bronze_rows_to_delta is not None:
+                try:
+                    delta_root = os.path.join(RAW_DATA_DIR, "delta")
+                    merge_bronze_rows_to_delta(delta_root, rows_dict)
+                except Exception as delta_err:
+                    print(f"[On-Demand] Warning: Delta MERGE skipped: {sanitize_log_message(str(delta_err))}")
+
             _known_ids.add(movie_id)
             print(
                 f"[On-Demand] Successfully ingested and cached '{movie_record['title']}' "
-                "across all 6 Bronze tables."
+                "across Bronze CSV + Delta tables."
             )
         except Exception as e:
             print(

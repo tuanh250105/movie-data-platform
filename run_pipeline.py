@@ -32,6 +32,13 @@ def run_step(label: str, script_rel: str, env: dict) -> None:
 def main():
     parser = argparse.ArgumentParser(description="Run the Movie Lakehouse Medallion & ML pipeline.")
     parser.add_argument(
+        "--engine",
+        type=str,
+        default="pandas",
+        choices=["pandas", "duckdb"],
+        help="Silver ETL execution engine: 'pandas' (default) or 'duckdb' (DuckDB SQL + Delta Lake).",
+    )
+    parser.add_argument(
         "--skip-train",
         action="store_true",
         help="Skip recommender and sentiment model retraining.",
@@ -59,9 +66,14 @@ def main():
         env["SPLIT_IDS_PATH"] = os.path.join(sb_root, "sentiment_split_ids.json")
         print(f"[PIPELINE] Isolated sandbox mode enabled: {sb_root}", flush=True)
 
+    silver_script = (
+        "src/pipeline/transform_silver_duckdb.py"
+        if args.engine == "duckdb"
+        else "src/pipeline/transform_silver.py"
+    )
     steps = [
         ("1/7 Validate Bronze", "src/ingestion/validate_bronze.py"),
-        ("2/7 Transform Silver", "src/pipeline/transform_silver.py"),
+        (f"2/7 Transform Silver ({args.engine})", silver_script),
         ("3/7 Validate Silver", "src/pipeline/validate_silver.py"),
         ("4/7 Build Gold Features", "src/pipeline/build_gold.py"),
     ]

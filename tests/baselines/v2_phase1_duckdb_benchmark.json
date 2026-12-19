@@ -1,0 +1,28 @@
+{
+  "pandas": {
+    "engine": "pandas",
+    "silver_sec": 14.175,
+    "gold_sec": 6.868,
+    "gold_rows": 15871,
+    "gold_cols": 20,
+    "metadata_soup_md5_sorted_id": "e021bec75356abe06a0aa74b942d6448",
+    "matches_phase0_md5": true,
+    "validate_silver": "PASSED",
+    "validate_gold": "PASSED"
+  },
+  "duckdb_delta": {
+    "engine": "duckdb",
+    "silver_sec": 15.897,
+    "gold_sec": 6.771,
+    "gold_rows": 15871,
+    "gold_cols": 20,
+    "metadata_soup_md5_sorted_id": "e021bec75356abe06a0aa74b942d6448",
+    "matches_phase0_md5": true,
+    "validate_silver": "PASSED",
+    "validate_gold": "PASSED"
+  },
+  "time_travel_verified": {
+    "v0_rows": 1,
+    "v1_rows": 2
+  }
+}
