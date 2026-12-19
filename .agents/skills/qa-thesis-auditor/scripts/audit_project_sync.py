@@ -74,8 +74,9 @@ def parse_iso_utc(ts_str):
 
 
 def main():
+    ci_mode = "--ci" in sys.argv
     print("=" * 76)
-    print("TLCN DATA LAKEHOUSE - E2E MANIFEST, FACTS & DOCUMENTATION AUDIT")
+    print(f"TLCN DATA LAKEHOUSE - E2E MANIFEST, FACTS & DOCUMENTATION AUDIT{' (CI MODE)' if ci_mode else ''}")
     print("=" * 76)
 
     bronze = load_json("data/raw/bronze_manifest.json")
@@ -86,12 +87,16 @@ def main():
 
     issues = []
 
-    if not bronze or bronze.get("status") != "SUCCESS":
-        issues.append("[CRITICAL] bronze_manifest.json missing or status != SUCCESS")
-    if not silver or silver.get("status") != "SUCCESS":
-        issues.append("[CRITICAL] silver_manifest.json missing or status != SUCCESS")
-    if not gold or gold.get("status") != "SUCCESS":
-        issues.append("[CRITICAL] gold_manifest.json missing or status != SUCCESS")
+    if not ci_mode:
+        if not bronze or bronze.get("status") != "SUCCESS":
+            issues.append("[CRITICAL] bronze_manifest.json missing or status != SUCCESS")
+        if not silver or silver.get("status") != "SUCCESS":
+            issues.append("[CRITICAL] silver_manifest.json missing or status != SUCCESS")
+        if not gold or gold.get("status") != "SUCCESS":
+            issues.append("[CRITICAL] gold_manifest.json missing or status != SUCCESS")
+    else:
+        print("[CI Mode] Skipping gitignored data/* manifest checks; validating models/, docs/facts.json, Markdown & DOCX.")
+
     if not sentiment:
         issues.append("[CRITICAL] models/sentiment_metrics.json missing")
     if not facts:
