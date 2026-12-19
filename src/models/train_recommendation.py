@@ -18,20 +18,44 @@ MODELS_DIR = os.getenv("MODELS_DIR", os.path.join(PROJECT_ROOT, "models"))
 
 os.makedirs(MODELS_DIR, exist_ok=True)
 
+# Explicit task-specific weight configurations (separated by problem type):
+# - Item-to-item ("similar movies", /api/recommend/<id>): preserves baseline v1.0 content focus
+ITEM_TO_ITEM_WEIGHTS = (0.90, 0.08, 0.02)
+# - Personal ("for you", /api/recommend/personal): TMDb Bayesian vote_average + log1p(vote_count),
+#   selected on MovieLens validation split (accuracy equivalent to most_popular_train_only;
+#   see docs/LIMITATIONS.md for cumulative vote_count temporal leakage caveat).
+PERSONAL_HYBRID_WEIGHTS = (0.50, 0.25, 0.25)
+PERSONAL_BAYES_PRIOR_M = 50.0
+
+
 class MovieRecommender:
     def __init__(self, vectorizer=None, tfidf_matrix=None, movies_df=None):
         self.vectorizer = vectorizer
         self.tfidf_matrix = tfidf_matrix
         self._tfidf_T = tfidf_matrix.T.tocsr() if tfidf_matrix is not None else None
         self._quality = None
+        self._personal_bayes_rating = None
+        self._personal_log_votecount = None
         if movies_df is not None:
             self.movies_df = movies_df.reset_index(drop=True)
             self._build_indices()
-            vote_avg = self.movies_df["vote_average"].values
+            vote_avg = self.movies_df["vote_average"].fillna(0.0).to_numpy(dtype=np.float64)
+            vote_cnt = self.movies_df["vote_count"].fillna(0.0).to_numpy(dtype=np.float64)
+            pop = self.movies_df["popularity"].fillna(0.0).to_numpy(dtype=np.float64)
+
+            # Item-to-item quality vector (0.90 / 0.08 / 0.02)
             norm_rating = np.clip(vote_avg / 10.0, 0.0, 1.0)
-            pop = self.movies_df["popularity"].values
             norm_pop = np.clip(pop / 100.0, 0.0, 1.0)
-            self._quality = 0.08 * norm_rating + 0.02 * norm_pop
+            self._quality = ITEM_TO_ITEM_WEIGHTS[1] * norm_rating + ITEM_TO_ITEM_WEIGHTS[2] * norm_pop
+
+            # Personal hybrid quality components: Bayesian TMDb rating (m=50) + normalized log1p(vote_count)
+            valid_r = vote_cnt > 0
+            global_mean = float(np.average(vote_avg[valid_r], weights=vote_cnt[valid_r])) if valid_r.any() else 6.5
+            bayes_rat = (vote_cnt * vote_avg + PERSONAL_BAYES_PRIOR_M * global_mean) / (vote_cnt + PERSONAL_BAYES_PRIOR_M)
+            self._personal_bayes_rating = np.clip(bayes_rat / 10.0, 0.0, 1.0)
+            log_vc = np.log1p(vote_cnt)
+            max_log_vc = float(log_vc.max()) if len(log_vc) > 0 else 1.0
+            self._personal_log_votecount = log_vc / max(1e-9, max_log_vc)
         else:
             self.movies_df = None
 
@@ -136,13 +160,13 @@ class MovieRecommender:
         liked_movie_ids,
         disliked_movie_ids=None,
         top_k: int = 10,
-        weights=(0.90, 0.08, 0.02),
+        weights=PERSONAL_HYBRID_WEIGHTS,
     ):
         """
-        Hybrid personal recommendation using a user taste profile:
+        Hybrid personal recommendation ("For You", /api/recommend/personal):
         L2-normalized mean TF-IDF vector of liked movies (optionally subtracting 0.25x
-        mean disliked vector), combined with the unified production quality weights
-        (0.90 similarity / 0.08 rating / 0.02 popularity — same as item-to-item recommend()).
+        mean disliked vector), combined with TMDb Bayesian vote_average (m=50) and
+        normalized log1p(vote_count) using PERSONAL_HYBRID_WEIGHTS (0.50 / 0.25 / 0.25).
         Falls back to top quality/popular catalog movies for cold-start users (0 valid likes).
         """
         start_t = time.time()
@@ -177,9 +201,7 @@ class MovieRecommender:
 
             sim_vector = np.asarray(self.tfidf_matrix.dot(prof)).ravel()
             w_sim, w_rat, w_pop = weights
-            vote_avg = self.movies_df["vote_average"].values
-            pop = self.movies_df["popularity"].values
-            quality = w_rat * np.clip(vote_avg / 10.0, 0.0, 1.0) + w_pop * np.clip(pop / 100.0, 0.0, 1.0)
+            quality = w_rat * self._personal_bayes_rating + w_pop * self._personal_log_votecount
             final_scores = w_sim * sim_vector + quality
             for ex in exclude_set:
                 final_scores[ex] = -1.0

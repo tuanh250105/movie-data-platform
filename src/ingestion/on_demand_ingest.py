@@ -22,6 +22,12 @@ except ImportError:
         merge_bronze_rows_to_delta = None
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+PIPELINE_SRC = os.path.join(PROJECT_ROOT, "src", "pipeline")
+import sys as _sys
+if PIPELINE_SRC not in _sys.path:
+    _sys.path.insert(0, PIPELINE_SRC)
+from pipeline_lock import PipelineLockBusyError, acquire_pipeline_lock, default_lock_path
+
 RAW_DATA_DIR = os.getenv("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
 MOVIES_CSV = os.path.join(RAW_DATA_DIR, "movies_metadata.csv")
 
@@ -152,8 +158,8 @@ def fetch_and_cache_movie_on_demand(
     rows_dict = build_bronze_rows(details, media_type=media_type)
     movie_record = rows_dict["movies_metadata"][0]
 
-    # Thread-safe write across all 6 tables
-    with _lock:
+    # Thread-safe + cross-process file-locked write across all 6 tables
+    with _lock, acquire_pipeline_lock(default_lock_path(RAW_DATA_DIR), owner="fast_path"):
         if movie_id in _known_ids:
             print(f"[On-Demand] Movie ID {movie_id} was already ingested by concurrent thread.")
             return movie_record

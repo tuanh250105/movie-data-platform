@@ -35,15 +35,17 @@ PROJECT_ROOT = os.path.abspath(os.path.join(SERVING_DIR, "..", ".."))
 STATIC_DIR = os.path.join(SERVING_DIR, "static")
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "models"))
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "ingestion"))
+sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "pipeline"))
 sys.path.insert(0, SERVING_DIR)
 
-from train_recommendation import MovieRecommender
+from train_recommendation import MovieRecommender, ITEM_TO_ITEM_WEIGHTS, PERSONAL_HYBRID_WEIGHTS
 from on_demand_ingest import (
     fetch_and_cache_movie_on_demand,
     is_bronze_mounted,
     FAST_PATH_TIMEOUT_SECONDS,
     FAST_PATH_RETRIES,
 )
+from pipeline_lock import PipelineLockBusyError
 from tmdb_client import has_tmdb_api_key, sanitize_log_message
 from user_store import UserStore
 
@@ -453,6 +455,17 @@ def health_check():
     gold_manifest = _load_json_if_exists(os.path.join(PROJECT_ROOT, "data", "gold", "gold_manifest.json"))
     refresh_status = _load_json_if_exists(os.path.join(MODELS_DIR, "refresh_status.json"))
 
+    # Compute data age in seconds from last_refresh_success_at (or Gold manifest timestamp)
+    last_success_ts = (refresh_status or {}).get("last_success_at") or gold_manifest.get("timestamp")
+    data_age_seconds = None
+    if isinstance(last_success_ts, str) and last_success_ts:
+        try:
+            from datetime import datetime, timezone
+            dt_ts = datetime.fromisoformat(last_success_ts.replace("Z", "+00:00"))
+            data_age_seconds = round(max(0.0, (datetime.now(timezone.utc) - dt_ts).total_seconds()), 1)
+        except ValueError:
+            data_age_seconds = None
+
     clean_m = sent_meta.get("clean_test") or sent_meta
     sentiment_info = {
         "status": "LOADED",
@@ -484,6 +497,9 @@ def health_check():
         "service": "Movie Lakehouse Serving API",
         "model_version": mod_ver,
         "data_timestamp": gold_manifest.get("timestamp"),
+        "last_refresh_success_at": last_success_ts,
+        "last_refresh_status": (refresh_status or {}).get("status", "NEVER_RUN"),
+        "data_age_seconds": data_age_seconds,
         "refresh_status": refresh_status or {"status": "NEVER_RUN"},
         "uptime_seconds": uptime_sec,
         "models": {
@@ -491,7 +507,8 @@ def health_check():
                 "status": "LOADED",
                 "catalog_size": len(rec_ref.movies_df),
                 "features_dimension": rec_ref.tfidf_matrix.shape[1],
-                "default_sort_strategy": "final (0.90 Sim + 0.08 Rating + 0.02 Pop)",
+                "default_sort_strategy": f"final ({ITEM_TO_ITEM_WEIGHTS[0]:.2f} Sim + {ITEM_TO_ITEM_WEIGHTS[1]:.2f} Rating + {ITEM_TO_ITEM_WEIGHTS[2]:.2f} Pop)",
+                "personal_hybrid_strategy": f"{PERSONAL_HYBRID_WEIGHTS[0]:.2f} Sim + {PERSONAL_HYBRID_WEIGHTS[1]:.2f} Bayesian Rating + {PERSONAL_HYBRID_WEIGHTS[2]:.2f} log1p(vote_count)",
             },
             "sentiment_classifier": sentiment_info,
         },
@@ -601,6 +618,18 @@ def search_movies():
                 ),
                 "results": [candidate],
             }), 200
+    except PipelineLockBusyError as e:
+        elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
+        app.logger.info("Fast-Path skipped due to maintenance lock: %s", sanitize_log_message(str(e)))
+        return jsonify({
+            "status": "success",
+            "query": query,
+            "source": "maintenance_locked",
+            "count": 0,
+            "latency_ms": elapsed_ms,
+            "results": [],
+            "notice": "System is currently running a scheduled data refresh (maintenance). Please try again shortly.",
+        }), 200
     except RuntimeError as e:
         elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
         app.logger.warning("Fast-Path unavailable: %s", sanitize_log_message(str(e)))
@@ -721,7 +750,10 @@ def get_personal_recommendations():
     return jsonify({
         "status": "success",
         "strategy": strategy,
-        "weights": "0.90 Sim + 0.08 Rating + 0.02 Pop (unified production weights)"
+        "weights": (
+            f"{PERSONAL_HYBRID_WEIGHTS[0]:.2f} Sim + {PERSONAL_HYBRID_WEIGHTS[1]:.2f} Bayesian Rating "
+            f"+ {PERSONAL_HYBRID_WEIGHTS[2]:.2f} log1p(vote_count) (TMDb validation-selected)"
+        )
         if strategy == "hybrid_user_profile"
         else "Cold-start quality/popularity fallback",
         "liked_count": len(state["likes"]),

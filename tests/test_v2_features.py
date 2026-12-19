@@ -33,6 +33,7 @@ import app as serving_app
 from user_store import UserStore
 from model_registry import register_current_models, rollback_to_version, load_registry
 import refresh_pipeline
+from pipeline_lock import PipelineLockBusyError, acquire_pipeline_lock, default_lock_path
 from backup_restore import create_backup, restore_backup
 
 
@@ -256,6 +257,63 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         self.assertEqual(res["verified_files"], 5)
         restored_store = UserStore(os.path.join(restore_dir, "users.db"))
         self.assertEqual(restored_store.get_user_state("u-backup")["likes"], [155])
+
+    def test_pipeline_file_lock_blocks_overlap_and_fast_path_and_releases_on_error(self):
+        sb = os.path.join(self.tmpdir.name, "lock_sb")
+        sb_raw = os.path.join(sb, "raw")
+        os.makedirs(sb_raw, exist_ok=True)
+        lock_p = default_lock_path(sb_raw)
+
+        # 1. While lock is held, overlapping refresh_pipeline exits with code 2 (busy)
+        with acquire_pipeline_lock(lock_p, owner="test_holder"):
+            with self.assertRaises(PipelineLockBusyError):
+                with acquire_pipeline_lock(lock_p, owner="second_holder"):
+                    pass
+            with self.assertRaises(SystemExit) as ctx:
+                refresh_pipeline.run_refresh(engine="duckdb", crawl_target=0, sandbox_dir=sb)
+            self.assertEqual(ctx.exception.code, 2)
+
+        # 2. Lock released cleanly even after an exception inside context
+        with self.assertRaises(RuntimeError):
+            with acquire_pipeline_lock(lock_p, owner="crash_holder"):
+                raise RuntimeError("simulated crash")
+        with acquire_pipeline_lock(lock_p, owner="recovered_holder"):
+            pass
+
+        # 3. Fast-Path returns maintenance_locked notice instead of partial write when lock is busy
+        with patch.dict(os.environ, {"FAST_PATH_ALLOW_WRITE": "true", "TMDB_API_KEY": "DUMMY"}), \
+             patch.object(serving_app, "is_bronze_mounted", return_value=True), \
+             patch.object(serving_app, "fetch_and_cache_movie_on_demand", side_effect=PipelineLockBusyError("busy")):
+            r = self.client.get("/api/search?q=zzz_locked_maintenance_999")
+            self.assertEqual(r.status_code, 200)
+            body = r.get_json()
+            self.assertEqual(body["source"], "maintenance_locked")
+            self.assertIn("maintenance", body["notice"].lower())
+
+    def test_task_specific_weights_separated_and_movie_155_top10_unchanged(self):
+        # (a) /api/recommend/155 MUST keep 0.90/0.08/0.02 and exact Phase 0 baseline top-10
+        r155 = self.client.get("/api/recommend/155?top_k=10")
+        self.assertEqual(r155.status_code, 200)
+        d155 = r155.get_json()
+        self.assertIn("0.90 Sim + 0.08 Rating + 0.02 Pop", d155["strategy"]["weights"])
+        top10_ids = [m["movieId"] for m in d155["recommendations"]]
+        self.assertEqual(top10_ids, [49026, 272, 414906, 268, 40662, 2098, 364, 14919, 22803, 736073])
+
+        # (b) /api/recommend/personal uses 0.50/0.25/0.25 (TMDb Bayesian + log1p vote_count)
+        self.assertEqual(self.client.post("/api/feedback", json={"movieId": 155, "action": "like"}).status_code, 200)
+        r_pers = self.client.get("/api/recommend/personal?top_k=10")
+        self.assertEqual(r_pers.status_code, 200)
+        d_pers = r_pers.get_json()
+        self.assertIn("0.50 Sim + 0.25 Bayesian Rating + 0.25 log1p(vote_count)", d_pers["weights"])
+        pers_ids = [m["movieId"] for m in d_pers["recommendations"]]
+        self.assertNotEqual(pers_ids, top10_ids)
+
+        # (c) /api/health exposes data_age_seconds, last_refresh_success_at, last_refresh_status
+        h = self.client.get("/api/health").get_json()
+        self.assertIn("data_age_seconds", h)
+        self.assertIn("last_refresh_success_at", h)
+        self.assertIn("last_refresh_status", h)
+        self.assertIn("0.50 Sim", h["models"]["recommender"]["personal_hybrid_strategy"])
 
 
 if __name__ == "__main__":

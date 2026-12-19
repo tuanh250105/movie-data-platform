@@ -82,17 +82,59 @@ python tools/backup_restore.py --restore backups/lakehouse_backup_<TIMESTAMP>.ta
 
 ---
 
-## 5. Làm mới dữ liệu (CLI cục bộ/server tự quản — chưa chạy tự động trên GitHub-hosted runner)
+## 5. Làm mới dữ liệu, Chống ghi chồng & Lịch chạy thật trên VPS Linux
 
-> **Lưu ý kiến trúc**: Vì thư mục `data/` không nằm trong git, workflow `.github/workflows/refresh.yml` trên GitHub-hosted runner chỉ kiểm tra sức khỏe CLI (`model_registry.py --list`, `refresh_pipeline.py --help`) và **chưa tự động cào hay đẩy mô hình lên máy chủ**. Để chạy làm mới định kỳ thật, cần thiết lập cron/systemd (hoặc self-hosted runner) trực tiếp trên máy chủ lưu trữ `data/` có `TMDB_API_KEY` và quyền gọi nội bộ `http://127.0.0.1:5000/api/admin/reload` (Caddy chặn `/api/admin/*` từ bên ngoài).
+> **Lưu ý kiến trúc**: Vì thư mục `data/` không nằm trong git, workflow `.github/workflows/refresh.yml` trên GitHub-hosted runner chỉ kiểm tra sức khỏe CLI (`model_registry.py --list`, `refresh_pipeline.py --help`) và **chưa tự động cào hay đẩy mô hình lên máy chủ**. Để chạy làm mới định kỳ thật, sử dụng script `tools/run_refresh.sh` kèm **systemd timer** hoặc **cron** trực tiếp trên máy chủ lưu `data/`.
 
-- **Chạy làm mới trong sandbox hoặc máy chủ nội bộ** (Silver DuckDB → Gold → huấn luyện staged → kiểm tra 4 rào chắn SLA → kích hoạt nguyên tử → đăng ký phiên bản → hot-reload nội bộ):
-  ```bash
-  python src/pipeline/refresh_pipeline.py --engine duckdb --reload-url http://127.0.0.1:5000/api/admin/reload
-  ```
-- **Xem danh sách & Rollback phiên bản mô hình**:
+### A. Cơ chế chống ghi chồng (`src/pipeline/pipeline_lock.py`)
+- Mọi tác vụ ghi Bronze/Silver/Gold/models (`refresh_pipeline.py` và Fast-Path `on_demand_ingest.py`) đều xin khóa tệp OS độc quyền không chặn (non-blocking `fcntl.flock` trên Linux / `msvcrt.locking` trên Windows) tại `<BRONZE_DIR>/.pipeline.lock`.
+- Nếu hai lần `refresh_pipeline.py` chạy chồng nhau: tiến trình thứ hai thoát ngay với mã lỗi **`2`** (`[REFRESH LOCK BUSY]`) mà không làm hỏng dữ liệu hay ghi đè `refresh_status.json`.
+- Nếu Fast-Path nhận yêu cầu trong lúc đang chạy làm mới: `/api/search` trả `HTTP 200` với `source: "maintenance_locked"` và thông báo bảo trì thay vì ghi dở dang.
+- Khóa được hệ điều hành tự nhả khi tiến trình kết thúc hoặc sập bất thường.
+
+### B. Script chạy thật & Ví dụ `systemd` / `cron`
+```bash
+# Chạy thủ công / kiểm thử trên Linux VPS (đọc TMDB_API_KEY & ADMIN_RELOAD_TOKEN từ .env, không in ra log)
+chmod +x tools/run_refresh.sh
+REFRESH_CRAWL_TARGET=5 ./tools/run_refresh.sh
+```
+
+**Ví dụ `systemd` (`/etc/systemd/system/movie-lakehouse-refresh.service`):**
+```ini
+[Unit]
+Description=Movie Lakehouse Scheduled Refresh & Hot Reload
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=appuser
+WorkingDirectory=/opt/data-platform
+EnvironmentFile=/opt/data-platform/.env
+ExecStart=/opt/data-platform/tools/run_refresh.sh
+```
+
+**Ví dụ `systemd timer` (`/etc/systemd/system/movie-lakehouse-refresh.timer`):**
+```ini
+[Unit]
+Description=Weekly Movie Lakehouse Refresh (Sunday 03:00 UTC)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**Ví dụ `cron` (thay thế nếu không dùng systemd):**
+```cron
+0 3 * * 0 /opt/data-platform/tools/run_refresh.sh >> /var/log/movie-refresh.log 2>&1
+```
+
+### C. Giám sát tuổi dữ liệu & Rollback
+- Endpoint `GET /api/health` trả về `data_age_seconds` (tuổi dữ liệu tính từ `last_refresh_success_at` hoặc `gold_manifest.json`), `last_refresh_success_at`, và `last_refresh_status`.
+- Xem danh sách & Rollback phiên bản mô hình:
   ```bash
   python src/models/model_registry.py --list
   python src/models/model_registry.py --rollback <version_id>
   ```
-- **Quy tắc vận hành**: Không chạy pipeline batch ghi đè trực tiếp trong khi Fast-Path đang bật ghi; luôn theo dõi `/api/health` (`model_version`, `data_timestamp`, `refresh_status`).

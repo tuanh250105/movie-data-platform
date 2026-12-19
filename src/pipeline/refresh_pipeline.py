@@ -29,6 +29,10 @@ if MODELS_SRC not in sys.path:
     sys.path.insert(0, MODELS_SRC)
 
 from model_registry import ARTIFACT_FILES, compute_file_sha256, register_current_models
+PIPELINE_SRC = os.path.dirname(os.path.abspath(__file__))
+if PIPELINE_SRC not in sys.path:
+    sys.path.insert(0, PIPELINE_SRC)
+from pipeline_lock import PipelineLockBusyError, acquire_pipeline_lock, default_lock_path
 
 
 def _utc_now() -> str:
@@ -71,6 +75,8 @@ def run_refresh(
         active_models_dir = os.getenv("MODELS_DIR", os.path.join(PROJECT_ROOT, "models"))
 
     gold_dir = env.get("GOLD_DIR", os.path.join(PROJECT_ROOT, "data", "gold"))
+    bronze_dir = env.get("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
+    lock_path = default_lock_path(bronze_dir)
     status_payload = {
         "last_attempt_at": _utc_now(),
         "engine": engine,
@@ -80,63 +86,67 @@ def run_refresh(
     }
 
     try:
-        if crawl_target > 0:
-            _run(
-                [sys.executable, "src/ingestion/tmdb_crawler.py", "--mode", "streams", "--limit", str(crawl_target)],
-                env=env,
-            )
+        with acquire_pipeline_lock(lock_path, owner="refresh_pipeline"):
+            if crawl_target > 0:
+                _run(
+                    [sys.executable, "src/ingestion/tmdb_crawler.py", "--mode", "streams", "--limit", str(crawl_target)],
+                    env=env,
+                )
 
-        _run([sys.executable, "src/ingestion/validate_bronze.py"], env=env)
-        silver_script = "src/pipeline/transform_silver_duckdb.py" if engine == "duckdb" else "src/pipeline/transform_silver.py"
-        _run([sys.executable, silver_script], env=env)
-        _run([sys.executable, "src/pipeline/validate_silver.py"], env=env)
-        _run([sys.executable, "src/pipeline/build_gold.py"], env=env)
+            _run([sys.executable, "src/ingestion/validate_bronze.py"], env=env)
+            silver_script = "src/pipeline/transform_silver_duckdb.py" if engine == "duckdb" else "src/pipeline/transform_silver.py"
+            _run([sys.executable, silver_script], env=env)
+            _run([sys.executable, "src/pipeline/validate_silver.py"], env=env)
+            _run([sys.executable, "src/pipeline/build_gold.py"], env=env)
 
-        # Train & validate into an isolated staging directory before promoting to active models/
-        with tempfile.TemporaryDirectory(prefix="model_staging_") as staging_models:
-            stage_env = env.copy()
-            stage_env["MODELS_DIR"] = staging_models
-            stage_env["SPLIT_IDS_PATH"] = os.path.join(staging_models, "sentiment_split_ids.json")
+            # Train & validate into an isolated staging directory before promoting to active models/
+            with tempfile.TemporaryDirectory(prefix="model_staging_") as staging_models:
+                stage_env = env.copy()
+                stage_env["MODELS_DIR"] = staging_models
+                stage_env["SPLIT_IDS_PATH"] = os.path.join(staging_models, "sentiment_split_ids.json")
 
-            _run([sys.executable, "src/models/train_recommendation.py"], env=stage_env)
-            _run([sys.executable, "src/models/train_sentiment.py"], env=stage_env)
-            _run([sys.executable, "src/models/validate_gold.py"], env=stage_env)
+                _run([sys.executable, "src/models/train_recommendation.py"], env=stage_env)
+                _run([sys.executable, "src/models/train_sentiment.py"], env=stage_env)
+                _run([sys.executable, "src/models/validate_gold.py"], env=stage_env)
 
-            # All SLA checks passed -> atomically promote staging artifacts to active_models_dir
-            os.makedirs(active_models_dir, exist_ok=True)
-            for fname in ARTIFACT_FILES:
-                src = os.path.join(staging_models, fname)
-                dst = os.path.join(active_models_dir, fname)
-                tmp_dst = f"{dst}.promote.tmp"
-                shutil.copy2(src, tmp_dst)
-                os.replace(tmp_dst, dst)
+                # All SLA checks passed -> atomically promote staging artifacts to active_models_dir
+                os.makedirs(active_models_dir, exist_ok=True)
+                for fname in ARTIFACT_FILES:
+                    src = os.path.join(staging_models, fname)
+                    dst = os.path.join(active_models_dir, fname)
+                    tmp_dst = f"{dst}.promote.tmp"
+                    shutil.copy2(src, tmp_dst)
+                    os.replace(tmp_dst, dst)
 
-        data_hash = compute_file_sha256(os.path.join(gold_dir, "gold_movies_features.parquet"))
-        entry = register_current_models(models_dir=active_models_dir, data_hash=data_hash, activate=True)
+            data_hash = compute_file_sha256(os.path.join(gold_dir, "gold_movies_features.parquet"))
+            entry = register_current_models(models_dir=active_models_dir, data_hash=data_hash, activate=True)
 
-        # Optional hot-reload signal to Serving API
-        reloaded = False
-        if reload_url:
-            headers = {"Content-Type": "application/json"}
-            if admin_token:
-                headers["X-Admin-Token"] = admin_token
-            req = urllib.request.Request(reload_url, data=b"{}", headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                if resp.status == 200:
-                    reloaded = True
+            # Optional hot-reload signal to Serving API
+            reloaded = False
+            if reload_url:
+                headers = {"Content-Type": "application/json"}
+                if admin_token:
+                    headers["X-Admin-Token"] = admin_token
+                req = urllib.request.Request(reload_url, data=b"{}", headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    if resp.status == 200:
+                        reloaded = True
 
-        status_payload.update({
-            "status": "SUCCESS",
-            "last_success_at": _utc_now(),
-            "promoted_version": entry["version_id"],
-            "data_hash": data_hash,
-            "hot_reloaded": reloaded,
-            "duration_seconds": round(time.perf_counter() - t0, 2),
-        })
-        _write_status(active_models_dir, status_payload)
-        print("REFRESH PIPELINE SUCCEEDED:", json.dumps(status_payload, indent=2))
-        return status_payload
+            status_payload.update({
+                "status": "SUCCESS",
+                "last_success_at": _utc_now(),
+                "promoted_version": entry["version_id"],
+                "data_hash": data_hash,
+                "hot_reloaded": reloaded,
+                "duration_seconds": round(time.perf_counter() - t0, 2),
+            })
+            _write_status(active_models_dir, status_payload)
+            print("REFRESH PIPELINE SUCCEEDED:", json.dumps(status_payload, indent=2))
+            return status_payload
 
+    except PipelineLockBusyError as lock_exc:
+        print(f"[REFRESH LOCK BUSY] {lock_exc}", file=sys.stderr)
+        sys.exit(2)
     except Exception as exc:
         status_payload["error"] = str(exc)
         status_payload["duration_seconds"] = round(time.perf_counter() - t0, 2)
