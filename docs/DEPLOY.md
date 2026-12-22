@@ -39,11 +39,12 @@ docker compose -f docker-compose.prod.yml up -d --build
 - Hai volume bền: `prod_user_data` (`/app/data/user`) và `prod_models` (`/app/models`).
 - Caddy (`caddy:2-alpine`) tự động nén gzip/zstd, gắn header bảo mật (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), chặn `/api/admin/*` từ bên ngoài (`403 Forbidden`) và tự cấp TLS Let's Encrypt.
 - `FAST_PATH_ALLOW_WRITE=false` đảm bảo người dùng công khai không thể kích hoạt ghi đĩa trực tiếp vào kho Bronze.
-- **Lưu ý kiểm tra Rate Limit theo IP trên VPS Linux thật**: Trên Docker Desktop (Windows/macOS), lớp mạng cầu nối khiến Caddy chỉ thấy IP cổng Docker (`172.18.0.1`) thay vì IP thật của từng máy khách. Do đó khi triển khai lên VPS Linux thật (đã đặt `TRUSTED_PROXY_COUNT=1`), cần kiểm tra lại phân tách bucket theo IP từ hai địa chỉ nguồn khác nhau:
+- **Lưu ý kiểm tra Rate Limit theo IP trên VPS Linux thật**: Hệ thống áp dụng giới hạn tốc độ toàn cục theo IP cho mọi route `/api/*` (`API_READ_RATE_LIMIT_PER_MIN=120`, `API_WRITE_RATE_LIMIT_PER_MIN=30`, trả `HTTP 429` JSON). Trên Docker Desktop (Windows/macOS), lớp mạng cầu nối khiến Caddy chỉ thấy IP cổng Docker (`172.18.0.1`) thay vì IP thật của từng máy khách. Do đó khi triển khai lên VPS Linux thật (đã đặt `TRUSTED_PROXY_COUNT=1`), cần kiểm tra lại phân tách bucket theo IP bằng route đọc vượt ngưỡng `120`:
   ```bash
-  # Chạy từ máy khách A (xác nhận X-Forwarded-For giả mạo không đổi được bucket)
-  curl -sk -H "X-Forwarded-For: 203.0.113.99" "https://<DOMAIN>/api/search?q=nonexistent_probe"
-  # Kiểm tra log container / api/health thấy rate-limit đếm theo IP nguồn thật của máy khách A, tách biệt với máy khách B
+  # Lặp > 120 lần trên route đọc (kỳ vọng chuyển từ 200 sang 429)
+  for i in $(seq 1 130); do curl -sk -o /dev/null -w "%{http_code}\n" "https://<DOMAIN>/api/search?q=a"; done | sort | uniq -c
+  # Kiểm tra X-Forwarded-For giả mạo không tạo bucket mới
+  curl -sk -H "X-Forwarded-For: 203.0.113.99" "https://<DOMAIN>/api/search?q=a"
   ```
 
 ---
@@ -70,24 +71,33 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 ## 4. Sao lưu & Khôi phục (`tools/backup_restore.py`)
 
-Công cụ `tools/backup_restore.py` sử dụng SQLite Online Backup API (an toàn ngay cả khi DB đang mở) kết hợp đóng gói `models/` và kiểm tra mã băm SHA-256 cho từng tệp:
+Công cụ `tools/backup_restore.py` sử dụng SQLite Online Backup API (an toàn ngay cả khi DB đang mở) kết hợp đóng gói `models/`, kiểm tra mã băm SHA-256 và dùng khóa tệp `.restore.lock` khi khôi phục:
 
 ```bash
-# Tạo bản sao lưu .tar.gz có timestamp
+# Chạy cục bộ (bind mount)
 python tools/backup_restore.py --backup --out-dir backups/ --db data/user/users.db --models models/
-
-# Khôi phục vào thư mục đích và tự động xác minh SHA-256
 python tools/backup_restore.py --restore backups/lakehouse_backup_<TIMESTAMP>.tar.gz --target-dir /tmp/restored
+
+# Sao lưu & khôi phục trực tiếp từ Docker named volumes (docker-compose.prod.yml)
+docker run --rm \
+  -v data-platform_prod_user_data:/app/data/user:ro \
+  -v data-platform_prod_models:/app/models:ro \
+  -v "$(pwd)/backups:/app/backups" \
+  movie-serving-api:v2 \
+  python tools/backup_restore.py --backup --out-dir /app/backups --db /app/data/user/users.db --models /app/models
 ```
 
 ---
 
 ## 5. Làm mới dữ liệu, Chống ghi chồng & Lịch chạy thật trên VPS Linux
 
-> **Lưu ý kiến trúc**: Vì thư mục `data/` không nằm trong git, workflow `.github/workflows/refresh.yml` trên GitHub-hosted runner chỉ kiểm tra sức khỏe CLI (`model_registry.py --list`, `refresh_pipeline.py --help`) và **chưa tự động cào hay đẩy mô hình lên máy chủ**. Để chạy làm mới định kỳ thật, sử dụng script `tools/run_refresh.sh` kèm **systemd timer** hoặc **cron** trực tiếp trên máy chủ lưu `data/`.
+> **Lưu ý kiến trúc**: Vì thư mục `data/` không nằm trong git, workflow `.github/workflows/refresh.yml` trên GitHub-hosted runner chỉ kiểm tra sức khỏe CLI (`model_registry.py --list`, `refresh_pipeline.py --help`) và **chưa tự động cào hay đẩy mô hình lên máy chủ**. Trong `docker-compose.prod.yml`, service `refresher` (profile `refresh`) dùng chung các volume bền (`prod_bronze_data`, `prod_silver_data`, `prod_gold_data`, `prod_models`) và gọi reload qua mạng Docker nội bộ `http://movie-serving-api:5000/api/admin/reload`:
+> ```bash
+> docker compose -f docker-compose.prod.yml run --rm refresher --engine pandas --crawl-target 5
+> ```
 
 ### A. Cơ chế chống ghi chồng (`src/pipeline/pipeline_lock.py`)
-- Mọi tác vụ ghi Bronze/Silver/Gold/models (`refresh_pipeline.py` và Fast-Path `on_demand_ingest.py`) đều xin khóa tệp OS độc quyền không chặn (non-blocking `fcntl.flock` trên Linux / `msvcrt.locking` trên Windows) tại `<BRONZE_DIR>/.pipeline.lock`.
+- Mọi tác vụ ghi Bronze/Silver/Gold/models (`refresh_pipeline.py`, `run_pipeline.py`, `tmdb_crawler.py`, Fast-Path `on_demand_ingest.py`, và `backup_restore.py --restore`) đều xin khóa tệp OS độc quyền không chặn (non-blocking `fcntl.flock` trên Linux / `msvcrt.locking` trên Windows) tại `<BRONZE_DIR>/.pipeline.lock` (và `<target_dir>/.restore.lock` khi khôi phục).
 - Nếu hai lần `refresh_pipeline.py` chạy chồng nhau: tiến trình thứ hai thoát ngay với mã lỗi **`2`** (`[REFRESH LOCK BUSY]`) mà không làm hỏng dữ liệu hay ghi đè `refresh_status.json`.
 - Nếu Fast-Path nhận yêu cầu trong lúc đang chạy làm mới: `/api/search` trả `HTTP 200` với `source: "maintenance_locked"` và thông báo bảo trì thay vì ghi dở dang.
 - Khóa được hệ điều hành tự nhả khi tiến trình kết thúc hoặc bị dừng đột ngột (`kill -9` / `SIGKILL`, đã kiểm chứng thực tế trên Linux `python:3.14-slim`).

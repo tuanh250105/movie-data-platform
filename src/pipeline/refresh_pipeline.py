@@ -87,6 +87,7 @@ def run_refresh(
 
     try:
         with acquire_pipeline_lock(lock_path, owner="refresh_pipeline"):
+            env["PIPELINE_LOCK_HELD"] = "1"
             if crawl_target > 0:
                 _run(
                     [sys.executable, "src/ingestion/tmdb_crawler.py", "--mode", "streams", "--limit", str(crawl_target)],

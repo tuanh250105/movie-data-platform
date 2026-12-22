@@ -79,11 +79,25 @@ MAX_SENTIMENT_TEXT_LEN = 5000
 MIN_SENTIMENT_WORD_COUNT = 10
 USER_COOKIE_NAME = "ml_uid"
 
-# Thread-safe per-IP rate limiter for On-Demand Fast-Path ingestion (Max 10 calls/min per IP)
+# Thread-safe per-IP rate limiters:
+# 1. Global API limiter (all /api/* routes, separate read/write buckets, env-configurable)
+API_READ_RATE_LIMIT_PER_MINUTE = int(os.getenv("API_READ_RATE_LIMIT_PER_MIN", "120"))
+API_WRITE_RATE_LIMIT_PER_MINUTE = int(os.getenv("API_WRITE_RATE_LIMIT_PER_MIN", "30"))
+API_NEW_USERS_PER_IP_PER_HOUR = int(os.getenv("API_NEW_USERS_PER_IP_PER_HOUR", "30"))
+USER_MAX_FEEDBACK = int(os.getenv("USER_MAX_FEEDBACK", "200"))
+USER_MAX_WATCHLIST = int(os.getenv("USER_MAX_WATCHLIST", "200"))
+USER_MAX_IMPRESSIONS = int(os.getenv("USER_MAX_IMPRESSIONS", "1000"))
+USER_RETENTION_DAYS = int(os.getenv("USER_RETENTION_DAYS", "365"))
+
+# 2. On-Demand Fast-Path limiter (Max 10 calls/min per IP)
 FAST_PATH_RATE_LIMIT_PER_MINUTE = 10
 _rate_limit_lock = threading.Lock()
 fast_path_call_history: List[float] = []  # kept for backward-compat with existing tests
 fast_path_calls_by_ip: Dict[str, List[float]] = {}
+api_read_calls_by_ip: Dict[str, List[float]] = {}
+api_write_calls_by_ip: Dict[str, List[float]] = {}
+new_users_by_ip: Dict[str, List[float]] = {}
+_last_retention_purge_ts: float = 0.0
 
 # Thread-safe tracking of movie IDs fetched via Fast-Path (not yet in TF-IDF matrix)
 _fast_path_ids_lock = threading.Lock()
@@ -231,6 +245,7 @@ def _verify_same_origin_csrf():
     """
     Defends cookie-authenticated mutating endpoints against cross-site request forgery:
     if Origin or Referer is present, its host must match request.host (or allowed CORS_ORIGINS).
+    Origin: null (sandboxed iframe / data: URL / file://) is explicitly rejected with 403.
     Returns a (response, 403) tuple on mismatch, or None if valid.
     """
     allowed_hosts = {request.host.lower()}
@@ -242,15 +257,103 @@ def _verify_same_origin_csrf():
 
     origin = request.headers.get("Origin", "").strip()
     referer = request.headers.get("Referer", "").strip()
+    if origin.lower() == "null":
+        return jsonify({
+            "status": "error",
+            "error_code": "CSRF_ORIGIN_MISMATCH",
+            "message": "Null origin state-changing request rejected.",
+        }), 403
+
     check_header = origin or referer
     if check_header:
         parsed = urlparse(check_header)
-        if parsed.netloc and parsed.netloc.lower() not in allowed_hosts:
+        if not parsed.netloc or parsed.netloc.lower() not in allowed_hosts:
             return jsonify({
                 "status": "error",
                 "error_code": "CSRF_ORIGIN_MISMATCH",
                 "message": "Cross-origin state-changing request rejected.",
             }), 403
+    return None
+
+
+@app.before_request
+def _enforce_global_api_rate_limit():
+    """Applies per-IP sliding-window rate limits (separate read/write buckets) to ALL /api/* routes."""
+    if not request.path.startswith("/api/"):
+        return None
+    ip = _get_client_ip()
+    is_write = request.method in ("POST", "PUT", "PATCH", "DELETE")
+    read_limit = int(os.getenv("API_READ_RATE_LIMIT_PER_MIN", str(API_READ_RATE_LIMIT_PER_MINUTE)))
+    write_limit = int(os.getenv("API_WRITE_RATE_LIMIT_PER_MIN", str(API_WRITE_RATE_LIMIT_PER_MINUTE)))
+    limit = write_limit if is_write else read_limit
+    bucket_map = api_write_calls_by_ip if is_write else api_read_calls_by_ip
+    scope = "write" if is_write else "read"
+
+    now = time.time()
+    with _rate_limit_lock:
+        hist = [t for t in bucket_map.get(ip, []) if now - t < 60.0]
+        if len(hist) >= limit:
+            bucket_map[ip] = hist
+            resp = jsonify({
+                "status": "error",
+                "error_code": "RATE_LIMIT_EXCEEDED",
+                "scope": scope,
+                "limit_per_minute": limit,
+                "message": f"Rate limit exceeded ({limit} {scope} requests/min per IP). Please retry later.",
+            })
+            resp.status_code = 429
+            resp.headers["Retry-After"] = "60"
+            return resp
+        hist.append(now)
+        bucket_map[ip] = hist
+    return None
+
+
+def _check_new_user_ip_quota(uid: str):
+    """Limits new anonymous user creations per IP per hour and triggers daily 365-day inactive purge."""
+    global _last_retention_purge_ts
+    store = get_user_store()
+    now = time.time()
+    # Opportunistic retention cleanup (at most once per 24h)
+    if now - _last_retention_purge_ts > 86400.0:
+        _last_retention_purge_ts = now
+        try:
+            store.purge_inactive_users(int(os.getenv("USER_RETENTION_DAYS", str(USER_RETENTION_DAYS))))
+        except Exception:
+            pass
+
+    if store.user_exists(uid):
+        return None
+
+    ip = _get_client_ip()
+    limit = int(os.getenv("API_NEW_USERS_PER_IP_PER_HOUR", str(API_NEW_USERS_PER_IP_PER_HOUR)))
+    with _rate_limit_lock:
+        hist = [t for t in new_users_by_ip.get(ip, []) if now - t < 3600.0]
+        if len(hist) >= limit:
+            new_users_by_ip[ip] = hist
+            resp = jsonify({
+                "status": "error",
+                "error_code": "NEW_USER_RATE_LIMIT_EXCEEDED",
+                "limit_per_hour": limit,
+                "message": f"Too many new anonymous sessions created from this IP ({limit}/hour).",
+            })
+            resp.status_code = 429
+            resp.headers["Retry-After"] = "3600"
+            return resp
+        hist.append(now)
+        new_users_by_ip[ip] = hist
+    return None
+
+
+def _validate_movie_in_catalog(movie_id: int):
+    with _model_lock:
+        in_cat = recommender.find_movie_index(movie_id) is not None
+    if not in_cat:
+        return jsonify({
+            "status": "error",
+            "error_code": "MOVIE_ID_NOT_IN_CATALOG",
+            "message": f"Movie ID {movie_id} does not exist in the active catalog.",
+        }), 400
     return None
 
 
@@ -714,7 +817,10 @@ def get_recommendations(movie_id: int):
         "target_movie": serialize_movie(target_movie, recommendable=True),
         "strategy": {
             "sort_by": sort_by,
-            "weights": "0.90 Sim + 0.08 Rating + 0.02 Pop"
+            "weights": (
+                f"{ITEM_TO_ITEM_WEIGHTS[0]:.2f} Sim + {ITEM_TO_ITEM_WEIGHTS[1]:.2f} Rating "
+                f"+ {ITEM_TO_ITEM_WEIGHTS[2]:.2f} Pop"
+            )
             if sort_by == "final"
             else "100% Pure Cosine Similarity",
         },
@@ -790,8 +896,23 @@ def post_feedback():
         return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'like', 'dislike', or 'remove'."}), 400
 
     uid = _get_or_create_user_id()
-    get_user_store().set_feedback(uid, movie_id, action)
-    return jsonify({"status": "success", "movieId": movie_id, "action": action, **get_user_store().get_user_state(uid)}), 200
+    store = get_user_store()
+    if action != "remove":
+        cat_err = _validate_movie_in_catalog(movie_id)
+        if cat_err:
+            return cat_err
+        quota_err = _check_new_user_ip_quota(uid)
+        if quota_err:
+            return quota_err
+        max_fb = int(os.getenv("USER_MAX_FEEDBACK", str(USER_MAX_FEEDBACK)))
+        if not store.has_feedback(uid, movie_id) and store.count_feedback(uid) >= max_fb:
+            return jsonify({
+                "status": "error",
+                "error_code": "USER_QUOTA_EXCEEDED",
+                "message": f"Feedback limit reached ({max_fb} items per user).",
+            }), 400
+    store.set_feedback(uid, movie_id, action)
+    return jsonify({"status": "success", "movieId": movie_id, "action": action, **store.get_user_state(uid)}), 200
 
 
 @app.route("/api/watchlist", methods=["POST"])
@@ -810,8 +931,23 @@ def post_watchlist():
         return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'add' or 'remove'."}), 400
 
     uid = _get_or_create_user_id()
-    get_user_store().set_watchlist(uid, movie_id, action)
-    return jsonify({"status": "success", "movieId": movie_id, "action": action, **get_user_store().get_user_state(uid)}), 200
+    store = get_user_store()
+    if action != "remove":
+        cat_err = _validate_movie_in_catalog(movie_id)
+        if cat_err:
+            return cat_err
+        quota_err = _check_new_user_ip_quota(uid)
+        if quota_err:
+            return quota_err
+        max_wl = int(os.getenv("USER_MAX_WATCHLIST", str(USER_MAX_WATCHLIST)))
+        if not store.has_watchlist(uid, movie_id) and store.count_watchlist(uid) >= max_wl:
+            return jsonify({
+                "status": "error",
+                "error_code": "USER_QUOTA_EXCEEDED",
+                "message": f"Watchlist limit reached ({max_wl} items per user).",
+            }), 400
+    store.set_watchlist(uid, movie_id, action)
+    return jsonify({"status": "success", "movieId": movie_id, "action": action, **store.get_user_state(uid)}), 200
 
 
 @app.route("/api/impressions", methods=["POST"])
@@ -829,7 +965,21 @@ def post_impression():
         return jsonify({"status": "error", "error_code": "INVALID_MOVIE_ID", "message": "Positive integer 'movieId' required."}), 400
 
     uid = _get_or_create_user_id()
-    get_user_store().log_impression(uid, movie_id, source=source, clicked=clicked)
+    store = get_user_store()
+    cat_err = _validate_movie_in_catalog(movie_id)
+    if cat_err:
+        return cat_err
+    quota_err = _check_new_user_ip_quota(uid)
+    if quota_err:
+        return quota_err
+    max_imp = int(os.getenv("USER_MAX_IMPRESSIONS", str(USER_MAX_IMPRESSIONS)))
+    if store.count_impressions(uid) >= max_imp:
+        return jsonify({
+            "status": "error",
+            "error_code": "USER_QUOTA_EXCEEDED",
+            "message": f"Impressions limit reached ({max_imp} events per user).",
+        }), 400
+    store.log_impression(uid, movie_id, source=source, clicked=clicked)
     return jsonify({"status": "success", "logged": True}), 200
 
 

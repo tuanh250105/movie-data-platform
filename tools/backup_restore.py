@@ -18,7 +18,14 @@ import sqlite3
 import tarfile
 import tempfile
 import time
+import sys
 from typing import Dict
+
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PIPELINE_SRC = os.path.join(PROJECT_ROOT, "src", "pipeline")
+if PIPELINE_SRC not in sys.path:
+    sys.path.insert(0, PIPELINE_SRC)
+from pipeline_lock import acquire_pipeline_lock
 
 
 def _sha256(path: str) -> str:
@@ -85,28 +92,30 @@ def restore_backup(archive_path: str, target_dir: str) -> Dict[str, object]:
     if not os.path.exists(archive_path):
         raise FileNotFoundError(f"Backup archive not found: {archive_path}")
     os.makedirs(target_dir, exist_ok=True)
+    lock_path = os.path.join(os.path.abspath(target_dir), ".restore.lock")
 
-    with tarfile.open(archive_path, "r:gz") as tar:
-        # Prevent path traversal
-        for member in tar.getmembers():
-            norm = os.path.normpath(member.name)
-            if norm.startswith("..") or os.path.isabs(norm):
-                raise ValueError(f"Unsafe archive member path: {member.name}")
-        tar.extractall(path=target_dir, filter="data")
+    with acquire_pipeline_lock(lock_path, owner="backup_restore"):
+        with tarfile.open(archive_path, "r:gz") as tar:
+            # Prevent path traversal
+            for member in tar.getmembers():
+                norm = os.path.normpath(member.name)
+                if norm.startswith("..") or os.path.isabs(norm):
+                    raise ValueError(f"Unsafe archive member path: {member.name}")
+            tar.extractall(path=target_dir, filter="data")
 
-    manifest_path = os.path.join(target_dir, "backup_manifest.json")
-    with open(manifest_path, "r", encoding="utf-8") as f:
-        manifest = json.load(f)
+        manifest_path = os.path.join(target_dir, "backup_manifest.json")
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
 
-    verified = 0
-    for rel_path, meta in manifest.get("files", {}).items():
-        restored = os.path.join(target_dir, rel_path)
-        if not os.path.exists(restored):
-            raise FileNotFoundError(f"Missing restored file: {rel_path}")
-        actual_sha = _sha256(restored)
-        if actual_sha != meta["sha256"]:
-            raise ValueError(f"Checksum mismatch for {rel_path}: expected {meta['sha256']}, got {actual_sha}")
-        verified += 1
+        verified = 0
+        for rel_path, meta in manifest.get("files", {}).items():
+            restored = os.path.join(target_dir, rel_path)
+            if not os.path.exists(restored):
+                raise FileNotFoundError(f"Missing restored file: {rel_path}")
+            actual_sha = _sha256(restored)
+            if actual_sha != meta["sha256"]:
+                raise ValueError(f"Checksum mismatch for {rel_path}: expected {meta['sha256']}, got {actual_sha}")
+            verified += 1
 
     return {"restored_to": target_dir, "verified_files": verified, "created_at": manifest.get("created_at")}
 

@@ -1,5 +1,5 @@
-# Production Caddyfile — automatic HTTPS via Let's Encrypt when DOMAIN is set.
-# For local testing without a public domain, set CADDY_DOMAIN=:80.
+# Production Caddyfile — automatic HTTPS via Let's Encrypt when CADDY_DOMAIN is a real domain.
+# For local testing without a public domain, set CADDY_DOMAIN=:80 (or localhost).
 {$CADDY_DOMAIN::80} {
     encode gzip zstd
 
@@ -7,11 +7,13 @@
         X-Content-Type-Options "nosniff"
         X-Frame-Options "SAMEORIGIN"
         Referrer-Policy "strict-origin-when-cross-origin"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
         -Server
     }
 
-    # Never expose internal admin hot-reload endpoint to external Internet traffic
-    handle /api/admin/* {
+    # Block external access to /api/admin/* (case-insensitive, after Caddy path/percent normalization)
+    @admin path_regexp (?i)^/api/admin(/|$)
+    handle @admin {
         respond "Forbidden" 403
     }
 

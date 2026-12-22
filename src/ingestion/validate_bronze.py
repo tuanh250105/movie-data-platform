@@ -5,6 +5,7 @@ ID parity, deduplication, foreign key integrity, null rates,
 and outputs a bronze_manifest.json metadata file.
 """
 
+import argparse
 import os
 import sys
 import json
@@ -21,13 +22,23 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 RAW_DATA_DIR = os.getenv("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
 MANIFEST_PATH = os.path.join(RAW_DATA_DIR, "bronze_manifest.json")
 
-def validate_bronze_layer() -> Dict:
+def validate_bronze_layer(bronze_dir: str = None, write_manifest: bool = None) -> Dict:
     print("Inspecting and validating Bronze Layer data storage...\n")
-    
+    raw_dir = os.path.abspath(bronze_dir) if bronze_dir else RAW_DATA_DIR
+    manifest_path = os.path.join(raw_dir, "bronze_manifest.json")
+    if write_manifest is None:
+        w_env = os.getenv("BRONZE_MANIFEST_WRITE", os.getenv("MANIFEST_WRITE", "1")).strip().lower()
+        write_manifest = w_env not in ("0", "false", "no")
+
+    if not os.path.isdir(raw_dir):
+        print(f"[Validation Error] Bronze directory does not exist: {raw_dir}")
+        print("Hint: Place raw datasets in data/raw/ or run with --sandbox-dir <path>.")
+        sys.exit(1)
+
     tables = ["movies_metadata", "credits", "keywords", "links", "ratings", "reviews"]
     table_records = []
     ingestion_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    
+
     dfs: Dict[str, pd.DataFrame] = {}
     errors: List[str] = []
     checks: Dict[str, any] = {}
@@ -37,8 +48,8 @@ def validate_bronze_layer() -> Dict:
     for tbl in tables:
         csv_file = f"{tbl}.csv"
         parquet_file = f"{tbl}.parquet"
-        csv_path = os.path.join(RAW_DATA_DIR, csv_file)
-        parquet_path = os.path.join(RAW_DATA_DIR, parquet_file)
+        csv_path = os.path.join(raw_dir, csv_file)
+        parquet_path = os.path.join(raw_dir, parquet_file)
 
         if not os.path.exists(csv_path) and not os.path.exists(parquet_path):
             err = f"Missing files for Bronze table: {tbl}"
@@ -47,7 +58,7 @@ def validate_bronze_layer() -> Dict:
             continue
 
         try:
-            df = sync_and_load_bronze_table(RAW_DATA_DIR, tbl)
+            df = sync_and_load_bronze_table(raw_dir, tbl)
             dfs[tbl] = df
 
             row_count = len(df)
@@ -173,16 +184,25 @@ def validate_bronze_layer() -> Dict:
         "tables": table_records
     }
 
-    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    if write_manifest:
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+        print(f"\nIngestion Manifest saved to: {manifest_path} [Status: {status}]")
+    else:
+        print(f"\nIngestion Manifest write skipped (read-only mode) [Status: {status}]")
 
-    print(f"\nIngestion Manifest saved to: {MANIFEST_PATH} [Status: {status}]")
-    
     if status == "FAILED":
         print(f"Bronze Layer Validation FAILED with {len(errors)} error(s).")
         sys.exit(1)
 
     return manifest
 
+
 if __name__ == "__main__":
-    validate_bronze_layer()
+    parser = argparse.ArgumentParser(description="Validate Bronze Layer tables and write bronze_manifest.json.")
+    parser.add_argument("--sandbox-dir", type=str, default="", help="Optional sandbox root containing raw/.")
+    parser.add_argument("--no-write", action="store_true", help="Read-only validation (do not write manifest).")
+    args = parser.parse_args()
+    b_dir = os.path.join(os.path.abspath(args.sandbox_dir), "raw") if args.sandbox_dir else None
+    w_flag = False if args.no_write else None
+    validate_bronze_layer(bronze_dir=b_dir, write_manifest=w_flag)

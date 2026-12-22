@@ -47,6 +47,9 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         with serving_app._rate_limit_lock:
             serving_app.fast_path_call_history.clear()
             serving_app.fast_path_calls_by_ip.clear()
+            serving_app.api_read_calls_by_ip.clear()
+            serving_app.api_write_calls_by_ip.clear()
+            serving_app.new_users_by_ip.clear()
 
     def tearDown(self):
         serving_app.user_store = self.orig_store
@@ -105,6 +108,15 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         )
         self.assertEqual(r_csrf_ref.status_code, 403)
         self.assertEqual(r_csrf_ref.get_json()["error_code"], "CSRF_ORIGIN_MISMATCH")
+
+        # Origin: null (sandboxed iframe / data: URL / file://) MUST be rejected with 403
+        r_csrf_null = self.client.post(
+            "/api/feedback",
+            json={"movieId": 155, "action": "like"},
+            headers={"Origin": "null"},
+        )
+        self.assertEqual(r_csrf_null.status_code, 403)
+        self.assertEqual(r_csrf_null.get_json()["error_code"], "CSRF_ORIGIN_MISMATCH")
 
         # Absent Origin AND Referer (non-browser CLI / curl) is intentionally allowed;
         # browser CSRF is blocked by SameSite=Lax cookie + Origin header on cross-site POST/DELETE.
@@ -314,6 +326,103 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         self.assertIn("last_refresh_success_at", h)
         self.assertIn("last_refresh_status", h)
         self.assertIn("0.50 Sim", h["models"]["recommender"]["personal_hybrid_strategy"])
+
+    def test_global_per_ip_rate_limit_read_write_and_spoofed_xff(self):
+        with patch.dict(os.environ, {"API_READ_RATE_LIMIT_PER_MIN": "3", "API_WRITE_RATE_LIMIT_PER_MIN": "2"}):
+            # IP A hits read limit (3 OK, 4th -> 429 JSON)
+            for _ in range(3):
+                r = self.client.get("/api/search?q=batman", environ_base={"REMOTE_ADDR": "10.1.0.1"})
+                self.assertEqual(r.status_code, 200)
+            r_429 = self.client.get(
+                "/api/search?q=batman",
+                environ_base={"REMOTE_ADDR": "10.1.0.1"},
+                headers={"X-Forwarded-For": "203.0.113.99"},  # spoofed XFF ignored
+            )
+            self.assertEqual(r_429.status_code, 429)
+            self.assertEqual(r_429.get_json()["error_code"], "RATE_LIMIT_EXCEEDED")
+            self.assertEqual(r_429.get_json()["scope"], "read")
+
+            # IP B has independent read bucket -> 200
+            r_b = self.client.get("/api/search?q=batman", environ_base={"REMOTE_ADDR": "10.1.0.2"})
+            self.assertEqual(r_b.status_code, 200)
+
+            # Write bucket is separate (2 OK, 3rd -> 429 write)
+            for mid in (155, 27205):
+                rw = self.client.post("/api/feedback", json={"movieId": mid, "action": "like"}, environ_base={"REMOTE_ADDR": "10.1.0.3"})
+                self.assertEqual(rw.status_code, 200)
+            rw_429 = self.client.post("/api/feedback", json={"movieId": 157336, "action": "like"}, environ_base={"REMOTE_ADDR": "10.1.0.3"})
+            self.assertEqual(rw_429.status_code, 429)
+            self.assertEqual(rw_429.get_json()["scope"], "write")
+
+    def test_user_data_caps_catalog_check_new_user_ip_limit_and_retention_purge(self):
+        # 1. Movie ID not in catalog rejected with 400
+        r_bad = self.client.post("/api/feedback", json={"movieId": 999999999, "action": "like"})
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertEqual(r_bad.get_json()["error_code"], "MOVIE_ID_NOT_IN_CATALOG")
+
+        # 2. Per-user caps (feedback=2, watchlist=1, impressions=2)
+        with patch.dict(os.environ, {"USER_MAX_FEEDBACK": "2", "USER_MAX_WATCHLIST": "1", "USER_MAX_IMPRESSIONS": "2"}):
+            self.assertEqual(self.client.post("/api/feedback", json={"movieId": 155, "action": "like"}).status_code, 200)
+            self.assertEqual(self.client.post("/api/feedback", json={"movieId": 27205, "action": "like"}).status_code, 200)
+            r_fb_cap = self.client.post("/api/feedback", json={"movieId": 157336, "action": "like"})
+            self.assertEqual(r_fb_cap.status_code, 400)
+            self.assertEqual(r_fb_cap.get_json()["error_code"], "USER_QUOTA_EXCEEDED")
+
+            self.assertEqual(self.client.post("/api/watchlist", json={"movieId": 155, "action": "add"}).status_code, 200)
+            r_wl_cap = self.client.post("/api/watchlist", json={"movieId": 27205, "action": "add"})
+            self.assertEqual(r_wl_cap.status_code, 400)
+            self.assertEqual(r_wl_cap.get_json()["error_code"], "USER_QUOTA_EXCEEDED")
+
+            self.assertEqual(self.client.post("/api/impressions", json={"movieId": 155, "source": "ui"}).status_code, 200)
+            self.assertEqual(self.client.post("/api/impressions", json={"movieId": 27205, "source": "ui"}).status_code, 200)
+            r_imp_cap = self.client.post("/api/impressions", json={"movieId": 157336, "source": "ui"})
+            self.assertEqual(r_imp_cap.status_code, 400)
+            self.assertEqual(r_imp_cap.get_json()["error_code"], "USER_QUOTA_EXCEEDED")
+
+        # 3. New-user-per-IP-per-hour limit (2 new users allowed, 3rd -> 429)
+        with patch.dict(os.environ, {"API_NEW_USERS_PER_IP_PER_HOUR": "2"}):
+            for _ in range(2):
+                c_new = serving_app.app.test_client()
+                r_u = c_new.post("/api/feedback", json={"movieId": 155, "action": "like"}, environ_base={"REMOTE_ADDR": "10.2.0.1"})
+                self.assertEqual(r_u.status_code, 200)
+            c_3 = serving_app.app.test_client()
+            r_u3 = c_3.post("/api/feedback", json={"movieId": 155, "action": "like"}, environ_base={"REMOTE_ADDR": "10.2.0.1"})
+            self.assertEqual(r_u3.status_code, 429)
+            self.assertEqual(r_u3.get_json()["error_code"], "NEW_USER_RATE_LIMIT_EXCEEDED")
+
+        # 4. 365-day inactive user retention purge
+        conn = sqlite3.connect(self.test_db)
+        try:
+            conn.execute("INSERT INTO users (user_id, created_at, last_seen_at) VALUES ('stale_u', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')")
+            conn.execute("INSERT INTO feedback (user_id, movie_id, action, updated_at) VALUES ('stale_u', 155, 'like', '2020-01-01T00:00:00Z')")
+            conn.commit()
+        finally:
+            conn.close()
+        purged = serving_app.get_user_store().purge_inactive_users(retention_days=365)
+        self.assertEqual(purged, 1)
+        self.assertFalse(serving_app.get_user_store().user_exists("stale_u"))
+
+    def test_validate_bronze_missing_dir_graceful_and_run_pipeline_lock(self):
+        import subprocess
+        missing_sb = os.path.join(self.tmpdir.name, "no_such_sb")
+        r_vb = subprocess.run(
+            [sys.executable, "src/ingestion/validate_bronze.py", "--sandbox-dir", missing_sb],
+            cwd=PROJECT_ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(r_vb.returncode, 1)
+        self.assertNotIn("Traceback", r_vb.stderr)
+        self.assertIn("Bronze directory does not exist", r_vb.stdout)
+
+        # run_pipeline.py exits code 2 when .pipeline.lock is held
+        sb = os.path.join(self.tmpdir.name, "rp_lock_sb")
+        os.makedirs(os.path.join(sb, "raw"), exist_ok=True)
+        with acquire_pipeline_lock(default_lock_path(os.path.join(sb, "raw")), owner="test"):
+            r_rp = subprocess.run(
+                [sys.executable, "run_pipeline.py", "--sandbox-dir", sb, "--skip-train"],
+                cwd=PROJECT_ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(r_rp.returncode, 2)
+            self.assertIn("PIPELINE LOCK BUSY", r_rp.stderr)
 
 
 if __name__ == "__main__":

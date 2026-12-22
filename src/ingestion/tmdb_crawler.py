@@ -584,14 +584,28 @@ if __name__ == "__main__":
     selected_keywords = [k.strip() for k in args.keywords.split(",")] if args.keywords else None
     selected_languages = [l.strip() for l in args.languages.split(",")] if args.languages else None
 
-    crawl_key_driven_dataset(
-        mode=args.mode,
-        target_movie_count=args.limit,
-        selected_genres=selected_genres,
-        selected_keywords=selected_keywords,
-        selected_languages=selected_languages,
-        start_year=args.start_year,
-        end_year=args.end_year,
-        max_runtime_min=args.max_runtime_min,
-        start_page=args.start_page
-    )
+    def _do_crawl():
+        crawl_key_driven_dataset(
+            mode=args.mode,
+            target_movie_count=args.limit,
+            selected_genres=selected_genres,
+            selected_keywords=selected_keywords,
+            selected_languages=selected_languages,
+            start_year=args.start_year,
+            end_year=args.end_year,
+            max_runtime_min=args.max_runtime_min,
+            start_page=args.start_page
+        )
+
+    if os.getenv("PIPELINE_LOCK_HELD", "0") == "1":
+        _do_crawl()
+    else:
+        import sys as _sys
+        _sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "pipeline"))
+        from pipeline_lock import PipelineLockBusyError, acquire_pipeline_lock, default_lock_path
+        try:
+            with acquire_pipeline_lock(default_lock_path(RAW_DATA_DIR), owner="tmdb_crawler"):
+                _do_crawl()
+        except PipelineLockBusyError as exc:
+            print(f"[CRAWLER LOCK BUSY] {exc}", file=_sys.stderr, flush=True)
+            _sys.exit(2)
