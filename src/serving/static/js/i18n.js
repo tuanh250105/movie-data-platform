@@ -98,7 +98,7 @@ window.APP_I18N = {
     personalSub: "Gợi ý cá nhân hóa dựa trên các phim bạn đã bấm Thích hoặc Không thích. Không cần đăng nhập.",
     strategyLabels: {
       hybrid_user_profile: "Gợi ý theo sở thích của bạn",
-      cold_start_fallback: "Gợi ý khởi động (phim đánh giá cao)",
+      cold_start_fallback: "Gợi ý khởi động (phổ biến và được đánh giá cao)",
       empty_catalog: "Danh mục hiện trống",
     },
     coldStartMessage: "Bạn chưa thích phim nào. Hãy thích vài phim ở mục Khám phá để hệ thống cá nhân hóa danh sách cho bạn. Dưới đây là các phim đánh giá cao mặc định (có cân bằng theo số lượt bình chọn).",
@@ -139,7 +139,7 @@ window.APP_I18N = {
     // Footer & Health
     tmdbAttribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
     healthUnavailable: "Trạng thái hệ thống: không thể kiểm tra lúc này.",
-    healthSummary: (ver, count, ageText) => `Phiên bản: ${ver} | Danh mục: ${count} phim | Dữ liệu: ${ageText}`,
+    healthSummary: (appVer, modVer, count, ageText) => `Ứng dụng: ${appVer} | Mô hình: ${modVer} | Danh mục: ${count} phim | Dữ liệu: ${ageText}`,
     ageNeverRun: "chưa chạy làm mới tự động",
     ageMinutes: (m) => `${m} phút trước`,
     ageHours: (h) => `${h} giờ trước`,

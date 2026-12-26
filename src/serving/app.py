@@ -72,6 +72,7 @@ if cors_origins_env:
 
 # Global State & Constants
 SERVER_START_TIME = time.time()
+APP_VERSION = os.getenv("APP_VERSION", "v2.0")
 MODELS_DIR = os.getenv("MODELS_DIR", os.path.join(PROJECT_ROOT, "models"))
 USER_DB_PATH = os.getenv("USER_DB_PATH", os.path.join(PROJECT_ROOT, "data", "user", "users.db"))
 MAX_SEARCH_QUERY_LEN = 100
@@ -169,7 +170,7 @@ def _load_all_models(models_dir: str) -> Tuple[MovieRecommender, pd.Series, obje
     sent_pipe = joblib.load(sentiment_path)
     sent_meta = _load_json_if_exists(sentiment_metrics_path)
     reg = _load_json_if_exists(os.path.join(models_dir, "registry.json"))
-    active_ver = reg.get("active_version") or os.getenv("APP_VERSION", "v2.0")
+    active_ver = reg.get("active_version", "v1.0-thesis")
 
     # Warmup before swapping into live serving references
     _ = sent_pipe.predict_proba(["warmup review sentence"])
@@ -619,6 +620,7 @@ def health_check():
     return jsonify({
         "status": "HEALTHY",
         "service": "Movie Lakehouse Serving API",
+        "app_version": APP_VERSION,
         "model_version": mod_ver,
         "data_timestamp": gold_manifest.get("timestamp"),
         "last_refresh_success_at": last_success_ts,

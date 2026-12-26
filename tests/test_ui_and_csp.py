@@ -71,7 +71,7 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
         self.assertIsNotNone(m, "CSP header not found in Caddyfile")
         self.assertEqual(m.group(1), flask_csp, "Caddyfile CSP and Flask CSP must match verbatim")
         self.assertIn("@https protocol https", caddy)
-        self.assertIn("header @https Strict-Transport-Security", caddy)
+        self.assertRegex(caddy, r"header @https >?Strict-Transport-Security")
 
         # Env toggle disables Flask CSP
         os.environ["ENABLE_CSP_HEADER"] = "false"
@@ -82,12 +82,13 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
         finally:
             os.environ.pop("ENABLE_CSP_HEADER", None)
 
-    def test_health_reports_product_version_not_v1_thesis(self):
+    def test_health_reports_separate_app_and_model_versions(self):
         r = self.client.get("/api/health")
         self.assertEqual(r.status_code, 200)
-        ver = r.get_json().get("model_version", "")
-        self.assertNotEqual(ver, "v1.0-thesis")
-        self.assertTrue(bool(ver))
+        data = r.get_json()
+        self.assertEqual(data.get("app_version"), serving_app.APP_VERSION)
+        self.assertEqual(data.get("model_version"), serving_app.active_model_version)
+        self.assertEqual(data.get("app_version"), os.getenv("APP_VERSION", "v2.0"))
 
     def test_html_no_inline_script_style_or_event_handlers_and_clean_copy(self):
         tmdb_line = "This product uses the TMDB API but is not endorsed or certified by TMDB."

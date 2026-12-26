@@ -915,12 +915,13 @@
     try {
       const data = await window.APP_API.getHealth();
       state.healthData = data;
-      const ver = data.model_version || "-";
+      const appVer = data.app_version || "-";
+      const modVer = data.model_version || "-";
       const count = (data.models && data.models.recommender && data.models.recommender.catalog_size)
         ? Number(data.models.recommender.catalog_size).toLocaleString("vi-VN")
         : "-";
       const ageText = formatDataAge(data);
-      if (statusEl) statusEl.textContent = window.t("healthSummary", ver, count, ageText);
+      if (statusEl) statusEl.textContent = window.t("healthSummary", appVer, modVer, count, ageText);
       populateAboutModal(data);
     } catch (_) {
       if (statusEl) statusEl.textContent = window.t("healthUnavailable");
@@ -946,7 +947,7 @@
     if (sent && metrics) {
       ul.appendChild(el("li", "", `Phân tích cảm xúc (${sent.algorithm}, ${sent.variant}): đo trên tập kiểm thử sạch đạt Accuracy ${fmtDecimal(metrics.accuracy * 100, 2)}%, Balanced Accuracy ${fmtDecimal(metrics.balanced_accuracy * 100, 2)}%, Macro F1 ${fmtDecimal(metrics.macro_f1 * 100, 2)}%, ROC-AUC ${fmtDecimal(metrics.roc_auc, 4)}. Mô hình tuyến tính còn hạn chế trước câu nói mỉa mai và câu phủ định ngắn.`));
     }
-    ul.appendChild(el("li", "", "Khởi động nguội (cold_start_fallback): khi bạn chưa thích phim nào, tab Dành cho bạn xếp hạng theo điểm Bayesian TMDb (m=50) kết hợp số lượt bình chọn log1p(vote_count) để tránh phim ít lượt chấm đẩy lên đầu."));
+    ul.appendChild(el("li", "", "Khởi động nguội (cold_start_fallback): khi chưa có lượt thích nào, danh sách chỉ dựa vào điểm Bayesian TMDb (m=50) kết hợp độ phổ biến (log1p số lượt bình chọn), chưa mang tính cá nhân hóa."));
     ul.appendChild(el("li", "", "Dữ liệu hiển thị: tên đạo diễn lấy từ nguồn TMDb nên có thể không có dấu tiếng Việt; phim mới tìm trực tiếp qua TMDb Fast-Path chưa tham gia mô hình gợi ý cho đến lần làm mới định kỳ kế tiếp."));
     body.appendChild(ul);
   }
