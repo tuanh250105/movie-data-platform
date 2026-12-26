@@ -82,7 +82,7 @@ USER_COOKIE_NAME = "ml_uid"
 CSP_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self'; "
     "img-src 'self' https://image.tmdb.org data:; connect-src 'self'; "
-    "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 )
 
 # Thread-safe per-IP rate limiters:
@@ -169,7 +169,7 @@ def _load_all_models(models_dir: str) -> Tuple[MovieRecommender, pd.Series, obje
     sent_pipe = joblib.load(sentiment_path)
     sent_meta = _load_json_if_exists(sentiment_metrics_path)
     reg = _load_json_if_exists(os.path.join(models_dir, "registry.json"))
-    active_ver = reg.get("active_version", "v1.0-thesis")
+    active_ver = reg.get("active_version") or os.getenv("APP_VERSION", "v2.0")
 
     # Warmup before swapping into live serving references
     _ = sent_pipe.predict_proba(["warmup review sentence"])
@@ -324,8 +324,8 @@ def _apply_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    is_https = request.is_secure or request.headers.get("X-Forwarded-Proto", "").strip().lower() == "https"
-    if is_https and "Strict-Transport-Security" not in response.headers:
+    # HSTS ONLY when Flask sees a genuine HTTPS request (request.is_secure after trusted ProxyFix)
+    if request.is_secure and "Strict-Transport-Security" not in response.headers:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 

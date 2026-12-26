@@ -3,34 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kho Phim Lakehouse — Movie Lakehouse Serving Platform</title>
+  <title>Kho Phim Lakehouse — Gợi ý phim &amp; Phân tích cảm xúc</title>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Chuyển tới nội dung chính</a>
 
-  <header class="site-header">
+  <header id="site-header" class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#kham-pha">
-        <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-          <path d="M7 4v16M17 4v16M2 12h20"></path>
-        </svg>
-        <span>Kho Phim Lakehouse</span>
-      </a>
+      <div class="header-top">
+        <a class="brand" href="#kham-pha">
+          <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <path d="M7 4v16M17 4v16M2 12h20"></path>
+          </svg>
+          <span>Kho Phim Lakehouse</span>
+        </a>
+        <div class="header-actions">
+          <button id="theme-toggle" class="btn btn-sm" type="button" aria-pressed="false">Giao diện sáng</button>
+        </div>
+      </div>
 
       <nav class="tab-nav" aria-label="Điều hướng chức năng chính">
-        <div role="tablist" aria-label="Chức năng ứng dụng" class="footer-links">
+        <div role="tablist" aria-label="Chức năng ứng dụng" class="tab-list">
           <button id="tab-btn-kham-pha" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="panel-kham-pha">Khám phá</button>
           <button id="tab-btn-danh-cho-ban" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-danh-cho-ban" tabindex="-1">Dành cho bạn</button>
           <button id="tab-btn-xem-sau" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-xem-sau" tabindex="-1">Xem sau</button>
           <button id="tab-btn-cam-xuc" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-cam-xuc" tabindex="-1">Cảm xúc</button>
         </div>
       </nav>
-
-      <div class="header-actions">
-        <button id="theme-toggle" class="btn btn-sm" type="button" aria-pressed="false">Giao diện sáng</button>
-      </div>
     </div>
   </header>
 
@@ -69,7 +70,7 @@
         <div class="panel-header">
           <div>
             <h2 class="panel-title">Dành cho bạn</h2>
-            <p class="panel-subtitle">Gợi ý cá nhân hóa đạt độ chính xác tương đương nhóm phim phổ biến nhưng bao phủ nhiều phim hơn trong danh mục.</p>
+            <p class="panel-subtitle">Gợi ý cá nhân hóa dựa trên các phim bạn đã bấm Thích hoặc Không thích. Không cần đăng nhập.</p>
           </div>
           <span id="personal-strategy-badge" class="badge">Đang tải...</span>
         </div>
@@ -127,15 +128,43 @@
     </div>
   </main>
 
+  <!-- THÔNG BÁO COOKIE TRONG LUỒNG (TRÊN FOOTER, KHÔNG BAO GIỜ CHE DÒNG TMDB) -->
+  <div id="cookie-banner" class="cookie-banner hidden" role="region" aria-label="Thông báo cookie thiết yếu">
+    <div class="container cookie-banner-inner">
+      <span>
+        Hệ thống dùng cookie thiết yếu <strong>ml_uid</strong> để lưu danh sách Thích và Xem sau ẩn danh (tự xóa sau 365 ngày không hoạt động; không lưu tên hay email).
+        <a href="/privacy">Xem chính sách quyền riêng tư</a>
+      </span>
+      <button id="dismiss-cookie-btn" class="btn btn-sm btn-primary" type="button">Đã hiểu</button>
+    </div>
+  </div>
+
+  <footer id="site-footer" class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-row">
+        <p id="footer-health">Đang kiểm tra trạng thái hệ thống...</p>
+        <div class="footer-links">
+          <a href="/privacy">Quyền riêng tư</a>
+          <button id="open-about-btn" class="link-btn" type="button">Về hệ thống &amp; hạn chế</button>
+        </div>
+      </div>
+      <p id="tmdb-attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    </div>
+  </footer>
+
   <!-- NGĂN KÉO CHI TIẾT PHIM -->
   <div id="drawer-backdrop" class="backdrop hidden" aria-hidden="true"></div>
-  <aside id="detail-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-heading">
+  <div id="detail-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-heading">
     <div class="drawer-header">
       <h2 id="drawer-heading" class="drawer-title">Chi tiết tác phẩm</h2>
       <button id="close-drawer-btn" class="btn btn-sm" type="button" aria-label="Đóng chi tiết phim">Đóng</button>
     </div>
     <div class="drawer-body">
       <div id="detail-hero" class="detail-hero"></div>
+      <div id="drawer-cookie-note" class="drawer-cookie-note hidden" role="region" aria-label="Thông báo cookie khi lưu tương tác">
+        <span>Đã dùng cookie thiết yếu <strong>ml_uid</strong> để lưu danh sách ẩn danh (tự xóa sau 365 ngày không hoạt động). <a href="/privacy">Quyền riêng tư</a></span>
+        <button id="drawer-dismiss-cookie" class="btn btn-sm btn-primary" type="button">Đã hiểu</button>
+      </div>
       <div id="detail-status" class="status-banner hidden" role="status" aria-live="polite"></div>
 
       <div>
@@ -147,12 +176,12 @@
             <option value="similarity">Chỉ theo độ tương đồng</option>
           </select>
         </div>
-        <p class="panel-subtitle">Gợi ý dựa trên độ tương đồng nội dung (thang 0-1), không phải dự đoán xác suất bạn sẽ xem.</p>
+        <p class="rec-note">Gợi ý dựa trên độ tương đồng nội dung (thang 0-1), không phải dự đoán xác suất bạn sẽ xem. Thứ tự xếp hạng kết hợp độ tương đồng, điểm đánh giá và độ phổ biến nên cột tương đồng có thể không giảm dần tuyệt đối.</p>
       </div>
 
       <div id="detail-recs" class="rec-list" aria-live="polite"></div>
     </div>
-  </aside>
+  </div>
 
   <!-- HỘP THOẠI VỀ HỆ THỐNG & HẠN CHẾ -->
   <div id="modal-backdrop" class="backdrop hidden" aria-hidden="true"></div>
@@ -165,28 +194,6 @@
       <p>Đang tải thông tin từ trạng thái hệ thống...</p>
     </div>
   </div>
-
-  <!-- THÔNG BÁO COOKIE (CHỈ HIỆN LẦN ĐẦU KHI GHI) -->
-  <div id="cookie-banner" class="cookie-banner hidden" role="region" aria-label="Thông báo cookie thiết yếu">
-    <span>
-      Hệ thống dùng cookie thiết yếu <strong>ml_uid</strong> để lưu danh sách Thích và Xem sau ẩn danh (không lưu tên hay email).
-      <a href="/privacy">Xem chính sách quyền riêng tư</a>
-    </span>
-    <button id="dismiss-cookie-btn" class="btn btn-sm btn-primary" type="button">Đã hiểu</button>
-  </div>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div class="footer-row">
-        <p id="footer-health">Đang kiểm tra trạng thái hệ thống...</p>
-        <div class="footer-links">
-          <a href="/privacy">Quyền riêng tư</a>
-          <button id="open-about-btn" class="link-btn" type="button">Về hệ thống &amp; hạn chế</button>
-        </div>
-      </div>
-      <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-    </div>
-  </footer>
 
   <script src="/static/js/i18n.js" defer></script>
   <script src="/static/js/api.js" defer></script>

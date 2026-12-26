@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Main Application Controller — Pure JS, Strict CSP & Safe DOM API
+   Main Application Controller — Pure JS, Strict CSP & Safe DOM API (Phase B2)
    ========================================================================== */
 
 (function () {
@@ -9,6 +9,8 @@
   const COOKIE_SEEN_KEY = "movie_ui_cookie_seen";
   const CACHE_KEY = "movie_ui_cache_v1";
   const TMDB_IMG_BASE = "https://image.tmdb.org/t/p/w342";
+  const POSTER_PATH_RE = /^\/[A-Za-z0-9._-]+$/;
+  const HASH_MOVIE_RE = /^phim\/([1-9]\d*)$/;
   const DEBOUNCE_MS = 350;
   const CHIPS = ["Batman", "Inception", "Furie", "Parasite", "Interstellar"];
   const TABS = ["kham-pha", "danh-cho-ban", "xem-sau", "cam-xuc"];
@@ -24,11 +26,13 @@
     searchAbort: null,
     searchTimer: null,
     lastQuery: "",
+    activeChip: "",
     personalAbort: null,
     detailAbort: null,
     currentDetailMovie: null,
     currentSortBy: "final",
     lastFocusedBeforeOverlay: null,
+    activeOverlayEl: null,
     countdownTimers: [],
   };
 
@@ -44,26 +48,46 @@
     while (node && node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function createSvgIcon(pathD, className) {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "2");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-    if (className) svg.setAttribute("class", className);
-    const p = document.createElementNS(ns, "path");
-    p.setAttribute("d", pathD);
-    svg.appendChild(p);
-    return svg;
-  }
-
   function fmtDecimal(val, digits) {
     if (typeof val !== "number" || Number.isNaN(val)) return "-";
     return val.toFixed(digits !== undefined ? digits : 2).replace(".", ",");
+  }
+
+  function fmtInt(val) {
+    if (typeof val !== "number" || Number.isNaN(val)) return "";
+    return val.toLocaleString("vi-VN");
+  }
+
+  function titleCaseName(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    return s
+      .split(/\s+/)
+      .map((w) => (w.length ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+      .join(" ");
+  }
+
+  function localizeGenres(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const map = window.APP_I18N.vi.genreMap || {};
+    return s
+      .split(",")
+      .map((g) => {
+        const clean = g.trim();
+        if (!clean) return "";
+        const mapped = map[clean.toLowerCase()];
+        return mapped || titleCaseName(clean);
+      })
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  function getTitleInitials(title) {
+    const words = String(title || "M").trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return "M";
+    if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+    return (words[0][0] + words[1][0]).toUpperCase();
   }
 
   function loadSessionCache() {
@@ -84,8 +108,7 @@
     if (!movie || !movie.movieId) return;
     const id = Number(movie.movieId);
     const prev = state.movieCache.get(id) || {};
-    const merged = Object.assign({}, prev, movie);
-    state.movieCache.set(id, merged);
+    state.movieCache.set(id, Object.assign({}, prev, movie));
     try {
       const entries = Array.from(state.movieCache.entries()).slice(-150);
       const obj = {};
@@ -97,6 +120,42 @@
   function clearCountdowns() {
     state.countdownTimers.forEach((id) => clearInterval(id));
     state.countdownTimers = [];
+  }
+
+  /* -------------------- Background Inert & Focus Trap -------------------- */
+  function setBackgroundInert(isInert) {
+    ["site-header", "main-content", "cookie-banner", "site-footer"].forEach((id) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      if (isInert) {
+        node.setAttribute("inert", "");
+        node.setAttribute("aria-hidden", "true");
+      } else {
+        node.removeAttribute("inert");
+        node.removeAttribute("aria-hidden");
+      }
+    });
+  }
+
+  function getFocusableElements(container) {
+    if (!container) return [];
+    const sel = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+    return Array.from(container.querySelectorAll(sel)).filter((n) => !n.classList.contains("hidden") && n.offsetParent !== null);
+  }
+
+  function handleFocusTrap(e) {
+    if (e.key !== "Tab" || !state.activeOverlayEl) return;
+    const focusables = getFocusableElements(state.activeOverlayEl);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 
   /* -------------------- Theme -------------------- */
@@ -131,40 +190,47 @@
     }
   }
 
-  /* -------------------- Cookie Notice (first write only) -------------------- */
+  /* -------------------- Cookie Notice (first write, in-flow, never covers footer/drawer) -------------------- */
+  function isCookieNoticeSeen() {
+    try { return localStorage.getItem(COOKIE_SEEN_KEY) === "1"; } catch (_) { return false; }
+  }
+
   function showCookieNoticeIfNeeded() {
-    let seen = false;
-    try { seen = localStorage.getItem(COOKIE_SEEN_KEY) === "1"; } catch (_) {}
-    if (seen) return;
-    const banner = document.getElementById("cookie-banner");
-    if (banner) banner.classList.remove("hidden");
+    if (isCookieNoticeSeen()) return;
+    const mainBanner = document.getElementById("cookie-banner");
+    const drawerNote = document.getElementById("drawer-cookie-note");
+    if (mainBanner) mainBanner.classList.remove("hidden");
+    if (drawerNote && state.currentDetailMovie) drawerNote.classList.remove("hidden");
   }
 
   function dismissCookieNotice() {
-    const banner = document.getElementById("cookie-banner");
-    if (banner) banner.classList.add("hidden");
+    const mainBanner = document.getElementById("cookie-banner");
+    const drawerNote = document.getElementById("drawer-cookie-note");
+    if (mainBanner) mainBanner.classList.add("hidden");
+    if (drawerNote) drawerNote.classList.add("hidden");
     try { localStorage.setItem(COOKIE_SEEN_KEY, "1"); } catch (_) {}
   }
 
   /* -------------------- Reusable UI Builders -------------------- */
   function buildPosterElement(movie, small) {
     const frame = el("div", small ? "rec-thumb" : "poster-frame");
-    const title = (movie && movie.title) ? movie.title : window.t("unknownValue");
+    const title = (movie && movie.title) ? String(movie.title) : window.t("unknownValue");
     const posterPath = movie && movie.poster_path ? String(movie.poster_path).trim() : "";
 
     function showFallback() {
       clearNode(frame);
       const fb = el("div", "poster-fallback");
-      fb.appendChild(createSvgIcon("M4 5h16v14H4z M8 2v4 M16 2v4 M4 10h16", "icon"));
-      if (!small) fb.appendChild(el("span", "", window.t("posterMissing")));
+      fb.appendChild(el("span", "poster-initials", getTitleInitials(title)));
+      if (!small) fb.appendChild(el("span", "poster-fallback-title", title));
       frame.appendChild(fb);
     }
 
-    if (posterPath && posterPath.startsWith("/")) {
+    if (POSTER_PATH_RE.test(posterPath)) {
       const img = document.createElement("img");
       img.className = "poster-img";
       img.src = TMDB_IMG_BASE + posterPath;
       img.alt = window.t("posterAlt", title);
+      img.referrerPolicy = "no-referrer";
       img.loading = "lazy";
       img.width = small ? 52 : 300;
       img.height = small ? 78 : 450;
@@ -267,12 +333,15 @@
     trigger.appendChild(buildPosterElement(movie, false));
 
     const body = el("div", "card-body");
-    body.appendChild(el("h3", "card-title", movie.title || window.t("watchlistFallbackTitle", movie.movieId)));
+    body.appendChild(el("h2", "card-title", movie.title || window.t("watchlistFallbackTitle", movie.movieId)));
 
     const meta = el("div", "card-meta");
     if (movie.release_year) meta.appendChild(el("span", "", String(movie.release_year)));
     if (typeof movie.vote_average === "number" && movie.vote_average > 0) {
-      meta.appendChild(el("span", "", `★ ${fmtDecimal(movie.vote_average, 1)}`));
+      const votes = (typeof movie.vote_count === "number" && movie.vote_count > 0)
+        ? ` (${fmtInt(movie.vote_count)})`
+        : "";
+      meta.appendChild(el("span", "", `★ ${fmtDecimal(movie.vote_average, 1)}${votes}`));
     }
     if (movie.recommendable === false) {
       meta.appendChild(el("span", "badge", "Mới từ TMDb"));
@@ -321,7 +390,6 @@
         ? "remove"
         : action;
 
-    // Optimistic update
     state.likes.delete(movieId);
     state.dislikes.delete(movieId);
     if (nextAction === "like") state.likes.add(movieId);
@@ -335,7 +403,6 @@
       state.userLoaded = true;
       if (detailStatus) detailStatus.classList.add("hidden");
     } catch (err) {
-      // Rollback on failure
       state.likes = prevLikes;
       state.dislikes = prevDislikes;
       updateDetailActionButtons();
@@ -349,7 +416,6 @@
     const exists = state.watchlist.includes(movieId);
     const nextAction = forcedAction || (exists ? "remove" : "add");
 
-    // Optimistic update
     if (nextAction === "add" && !exists) state.watchlist.unshift(movieId);
     if (nextAction === "remove") state.watchlist = state.watchlist.filter((id) => id !== movieId);
     updateDetailActionButtons();
@@ -365,7 +431,6 @@
       if (state.activeTab === "xem-sau") renderWatchlistFromState();
       if (errTarget) errTarget.classList.add("hidden");
     } catch (err) {
-      // Rollback
       state.watchlist = prevList;
       updateDetailActionButtons();
       if (state.activeTab === "xem-sau") renderWatchlistFromState();
@@ -374,8 +439,19 @@
   }
 
   /* -------------------- Tab 1: Explore / Search -------------------- */
+  function updateActiveChipUi(query) {
+    const qLower = (query || "").trim().toLowerCase();
+    state.activeChip = CHIPS.find((c) => c.toLowerCase() === qLower) || "";
+    document.querySelectorAll("#quick-chips .chip").forEach((btn) => {
+      const isActive = btn.dataset.chip === state.activeChip;
+      btn.classList.toggle("chip-active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    });
+  }
+
   async function runSearch(query) {
     const q = (query || "").trim();
+    updateActiveChipUi(q);
     const statusBox = document.getElementById("explore-status");
     const grid = document.getElementById("explore-grid");
     const emptyBox = document.getElementById("explore-empty");
@@ -449,14 +525,14 @@
     const tDir = (target.director || "").trim();
     const rDir = (rec.director || "").trim();
     if (tDir && rDir && tDir.toLowerCase() === rDir.toLowerCase()) {
-      return window.t("reasonSameDirector", rDir);
+      return window.t("reasonSameDirector", titleCaseName(rDir));
     }
     const tGenres = (target.genres || "").split(",").map((s) => s.trim()).filter(Boolean);
     const rGenres = (rec.genres || "").split(",").map((s) => s.trim()).filter(Boolean);
     if (tGenres.length && rGenres.length) {
       const tSet = new Set(tGenres.map((g) => g.toLowerCase()));
       const common = rGenres.filter((g) => tSet.has(g.toLowerCase())).slice(0, 3);
-      if (common.length) return window.t("reasonSameGenres", common.join(", "));
+      if (common.length) return window.t("reasonSameGenres", localizeGenres(common.join(", ")));
     }
     return "";
   }
@@ -476,8 +552,12 @@
 
     likeBtn.classList.toggle("btn-active", liked);
     likeBtn.setAttribute("aria-pressed", String(liked));
+    likeBtn.textContent = liked ? window.t("likeActiveBtn") : window.t("likeBtn");
+
     dislikeBtn.classList.toggle("btn-active", disliked);
     dislikeBtn.setAttribute("aria-pressed", String(disliked));
+    dislikeBtn.textContent = disliked ? window.t("dislikeActiveBtn") : window.t("dislikeBtn");
+
     wlBtn.classList.toggle("btn-active", saved);
     wlBtn.setAttribute("aria-pressed", String(saved));
     wlBtn.textContent = saved ? window.t("watchlistSavedBtn") : window.t("watchlistAddBtn");
@@ -493,10 +573,10 @@
 
     const ul = el("ul", "detail-meta-list");
     if (movie.release_year) ul.appendChild(el("li", "", `${window.t("yearLabel")}: ${movie.release_year}`));
-    if (movie.director) ul.appendChild(el("li", "", `${window.t("directorLabel")}: ${movie.director}`));
-    if (movie.genres) ul.appendChild(el("li", "", `${window.t("genresLabel")}: ${movie.genres}`));
+    if (movie.director) ul.appendChild(el("li", "", `${window.t("directorLabel")}: ${titleCaseName(movie.director)}`));
+    if (movie.genres) ul.appendChild(el("li", "", `${window.t("genresLabel")}: ${localizeGenres(movie.genres)}`));
     if (typeof movie.vote_average === "number" && movie.vote_average > 0) {
-      const votes = movie.vote_count ? ` (${movie.vote_count} ${window.t("votesUnit")})` : "";
+      const votes = movie.vote_count ? ` (${fmtInt(movie.vote_count)} ${window.t("votesUnit")})` : "";
       ul.appendChild(el("li", "", `${window.t("ratingLabel")}: ${fmtDecimal(movie.vote_average, 1)} / 10${votes}`));
     }
     info.appendChild(ul);
@@ -586,13 +666,10 @@
         content.appendChild(titleLine);
 
         const simVal = typeof rec.similarity_score === "number" ? fmtDecimal(rec.similarity_score, 2) : "-";
-        const scoreLine = el("div", "rec-scores", `${window.t("simScoreLabel")} ${simVal}`);
-        content.appendChild(scoreLine);
+        content.appendChild(el("div", "rec-scores", `${window.t("simScoreLabel")} ${simVal}`));
 
         const reason = computeOverlapReason(state.currentDetailMovie, rec);
-        if (reason) {
-          content.appendChild(el("div", "rec-reason", reason));
-        }
+        if (reason) content.appendChild(el("div", "rec-reason", reason));
 
         item.appendChild(content);
         item.addEventListener("click", () => openMovieDetail(rec));
@@ -607,12 +684,14 @@
   }
 
   function openMovieDetail(movie) {
-    state.lastFocusedBeforeOverlay = document.activeElement;
+    if (!state.activeOverlayEl) state.lastFocusedBeforeOverlay = document.activeElement;
     state.currentDetailMovie = movie;
     const backdrop = document.getElementById("drawer-backdrop");
     const drawer = document.getElementById("detail-drawer");
     backdrop.classList.remove("hidden");
     drawer.classList.remove("hidden");
+    state.activeOverlayEl = drawer;
+    setBackgroundInert(true);
 
     renderDetailHero(movie);
     loadRecommendationsForDetail(movie);
@@ -624,11 +703,13 @@
   }
 
   function closeMovieDetail() {
-    const backdrop = document.getElementById("drawer-backdrop");
-    const drawer = document.getElementById("detail-drawer");
-    backdrop.classList.add("hidden");
-    drawer.classList.add("hidden");
+    document.getElementById("drawer-backdrop").classList.add("hidden");
+    document.getElementById("detail-drawer").classList.add("hidden");
+    const drawerNote = document.getElementById("drawer-cookie-note");
+    if (drawerNote) drawerNote.classList.add("hidden");
     state.currentDetailMovie = null;
+    state.activeOverlayEl = null;
+    setBackgroundInert(false);
     if (window.location.hash.startsWith("#phim/")) {
       history.replaceState(null, "", `#${state.activeTab}`);
     }
@@ -667,8 +748,7 @@
         });
       }
 
-      const recs = data.recommendations || [];
-      recs.forEach((m) => grid.appendChild(buildMovieCard(m)));
+      (data.recommendations || []).forEach((m) => grid.appendChild(buildMovieCard(m)));
     } catch (err) {
       if (err && err.name === "AbortError") return;
       clearNode(grid);
@@ -764,8 +844,7 @@
 
       const isPos = data.predicted_sentiment === "positive";
       const headline = el("div", "sentiment-headline");
-      const lbl = el("span", isPos ? "label-positive" : "label-negative", isPos ? window.t("sentimentPos") : window.t("sentimentNeg"));
-      headline.appendChild(lbl);
+      headline.appendChild(el("span", isPos ? "label-positive" : "label-negative", isPos ? window.t("sentimentPos") : window.t("sentimentNeg")));
 
       const confMap = window.APP_I18N.vi.sentimentConfidence;
       headline.appendChild(el("span", "badge", confMap[data.confidence] || confMap.medium));
@@ -857,31 +936,36 @@
     const sent = data && data.models ? data.models.sentiment_classifier : null;
     const metrics = sent && sent.clean_test_metrics ? sent.clean_test_metrics : null;
 
-    const p1 = el("p", "", "Hệ thống vận hành hai mô hình học máy gọn nhẹ trên CPU từ kho dữ liệu Medallion Lakehouse (Parquet + DuckDB/Delta Lake):");
-    body.appendChild(p1);
+    body.appendChild(el("p", "", "Hệ thống vận hành hai mô hình học máy gọn nhẹ trên CPU từ kho dữ liệu Medallion Lakehouse (Parquet + DuckDB/Delta Lake):"));
 
     const ul = el("ul");
     if (rec) {
-      ul.appendChild(el("li", "", `Gợi ý phim (${rec.catalog_size} tác phẩm, ${rec.features_dimension} đặc trưng TF-IDF CSR): Phim tương tự dùng chiến lược ${rec.default_sort_strategy}; Dành cho bạn dùng chiến lược ${rec.personal_hybrid_strategy}. Gợi ý theo nội dung không phải dự đoán xác suất xem; gợi ý cá nhân hóa đạt độ chính xác tương đương nhóm phim phổ biến nhưng bao phủ nhiều phim hơn trong danh mục.`));
+      ul.appendChild(el("li", "", `Gợi ý phim (${fmtInt(rec.catalog_size)} tác phẩm, ${fmtInt(rec.features_dimension)} đặc trưng TF-IDF CSR): Phim tương tự dùng chiến lược ${rec.default_sort_strategy}; Dành cho bạn dùng chiến lược ${rec.personal_hybrid_strategy}. Gợi ý theo nội dung không phải dự đoán xác suất xem.`));
+      ul.appendChild(el("li", "", "Phạm vi đánh giá ngoại tuyến (MovieLens ml-latest-small, phần giao khoảng 51% danh mục): tác vụ dự đoán \"phim kế tiếp\" khác với \"phim tương tự\". Gợi ý cá nhân hóa đạt độ chính xác tương đương nhóm phim phổ biến nhưng bao phủ nhiều phim hơn trong danh mục."));
     }
     if (sent && metrics) {
       ul.appendChild(el("li", "", `Phân tích cảm xúc (${sent.algorithm}, ${sent.variant}): đo trên tập kiểm thử sạch đạt Accuracy ${fmtDecimal(metrics.accuracy * 100, 2)}%, Balanced Accuracy ${fmtDecimal(metrics.balanced_accuracy * 100, 2)}%, Macro F1 ${fmtDecimal(metrics.macro_f1 * 100, 2)}%, ROC-AUC ${fmtDecimal(metrics.roc_auc, 4)}. Mô hình tuyến tính còn hạn chế trước câu nói mỉa mai và câu phủ định ngắn.`));
     }
-    ul.appendChild(el("li", "", "Chiến lược khởi động nguội (cold_start_fallback): khi bạn chưa thích phim nào, tab Dành cho bạn hiển thị phim chất lượng cao mặc định thay vì cá nhân hóa."));
-    ul.appendChild(el("li", "", "Phim mới tìm trực tiếp qua TMDb Fast-Path mang trạng thái chưa tham gia mô hình gợi ý cho đến lần làm mới dữ liệu định kỳ kế tiếp."));
+    ul.appendChild(el("li", "", "Khởi động nguội (cold_start_fallback): khi bạn chưa thích phim nào, tab Dành cho bạn xếp hạng theo điểm Bayesian TMDb (m=50) kết hợp số lượt bình chọn log1p(vote_count) để tránh phim ít lượt chấm đẩy lên đầu."));
+    ul.appendChild(el("li", "", "Dữ liệu hiển thị: tên đạo diễn lấy từ nguồn TMDb nên có thể không có dấu tiếng Việt; phim mới tìm trực tiếp qua TMDb Fast-Path chưa tham gia mô hình gợi ý cho đến lần làm mới định kỳ kế tiếp."));
     body.appendChild(ul);
   }
 
   function openAboutModal() {
     state.lastFocusedBeforeOverlay = document.activeElement;
+    const modal = document.getElementById("about-modal");
     document.getElementById("modal-backdrop").classList.remove("hidden");
-    document.getElementById("about-modal").classList.remove("hidden");
+    modal.classList.remove("hidden");
+    state.activeOverlayEl = modal;
+    setBackgroundInert(true);
     document.getElementById("close-about-btn").focus();
   }
 
   function closeAboutModal() {
     document.getElementById("modal-backdrop").classList.add("hidden");
     document.getElementById("about-modal").classList.add("hidden");
+    state.activeOverlayEl = null;
+    setBackgroundInert(false);
     if (state.lastFocusedBeforeOverlay && typeof state.lastFocusedBeforeOverlay.focus === "function") {
       state.lastFocusedBeforeOverlay.focus();
     }
@@ -913,14 +997,13 @@
 
   async function handleHashRoute() {
     const hash = (window.location.hash || "").replace(/^#/, "");
-    if (hash.startsWith("phim/")) {
-      const id = parseInt(hash.slice(5), 10);
-      if (id > 0) {
-        activateTab(state.activeTab, false);
-        const cached = state.movieCache.get(id) || { movieId: id, title: window.t("watchlistFallbackTitle", id) };
-        openMovieDetail(cached);
-        return;
-      }
+    const movieMatch = HASH_MOVIE_RE.exec(hash);
+    if (movieMatch) {
+      const id = parseInt(movieMatch[1], 10);
+      activateTab(state.activeTab, false);
+      const cached = state.movieCache.get(id) || { movieId: id, title: window.t("watchlistFallbackTitle", id) };
+      openMovieDetail(cached);
+      return;
     }
     if (TABS.includes(hash)) {
       activateTab(hash, false);
@@ -934,12 +1017,13 @@
     loadSessionCache();
     initTheme();
 
-    // Render quick suggestion chips
     const chipRow = document.getElementById("quick-chips");
     if (chipRow) {
       CHIPS.forEach((term) => {
         const chip = el("button", "chip", term);
         chip.type = "button";
+        chip.dataset.chip = term;
+        chip.setAttribute("aria-pressed", "false");
         chip.addEventListener("click", () => {
           const input = document.getElementById("search-input");
           if (input) input.value = term;
@@ -949,7 +1033,6 @@
       });
     }
 
-    // Tab clicks & keyboard navigation
     const tabButtons = TABS.map((id) => document.getElementById(`tab-btn-${id}`)).filter(Boolean);
     tabButtons.forEach((btn, idx) => {
       btn.addEventListener("click", () => activateTab(TABS[idx], true));
@@ -968,7 +1051,6 @@
       });
     });
 
-    // Search form & debounced input
     const searchForm = document.getElementById("search-form");
     const searchInput = document.getElementById("search-input");
     if (searchForm && searchInput) {
@@ -983,7 +1065,6 @@
       });
     }
 
-    // Drawer controls
     document.getElementById("close-drawer-btn").addEventListener("click", closeMovieDetail);
     document.getElementById("drawer-backdrop").addEventListener("click", closeMovieDetail);
     const sortSelect = document.getElementById("detail-sort-select");
@@ -994,7 +1075,6 @@
       });
     }
 
-    // Sentiment controls
     const sentInput = document.getElementById("sentiment-input");
     if (sentInput) {
       sentInput.addEventListener("input", updateSentimentCounter);
@@ -1005,16 +1085,17 @@
       runSentiment();
     });
 
-    // About modal & cookie banner & explore jump buttons
     document.getElementById("open-about-btn").addEventListener("click", openAboutModal);
     document.getElementById("close-about-btn").addEventListener("click", closeAboutModal);
     document.getElementById("modal-backdrop").addEventListener("click", closeAboutModal);
     document.getElementById("dismiss-cookie-btn").addEventListener("click", dismissCookieNotice);
+    const drawerDismiss = document.getElementById("drawer-dismiss-cookie");
+    if (drawerDismiss) drawerDismiss.addEventListener("click", dismissCookieNotice);
     const wlExploreBtn = document.getElementById("watchlist-go-explore");
     if (wlExploreBtn) wlExploreBtn.addEventListener("click", () => activateTab("kham-pha", true));
 
-    // Global Escape key
     document.addEventListener("keydown", (e) => {
+      handleFocusTrap(e);
       if (e.key === "Escape") {
         if (!document.getElementById("about-modal").classList.contains("hidden")) {
           closeAboutModal();
@@ -1026,8 +1107,6 @@
 
     window.addEventListener("hashchange", handleHashRoute);
     handleHashRoute();
-    // NOTE: Only /api/health is loaded at startup. /api/user/state and /api/recommend/personal
-    // are strictly deferred until user opens Tab 2/3 or performs a write action.
     loadHealth();
   }
 

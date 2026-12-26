@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import tempfile
 import unittest
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -11,13 +12,22 @@ if SERVING_DIR not in sys.path:
     sys.path.insert(0, SERVING_DIR)
 
 import app as serving_app  # noqa: E402
+from user_store import UserStore  # noqa: E402
 
 
 class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         serving_app.app.config["TESTING"] = True
+        cls.tmpdir = tempfile.TemporaryDirectory()
+        cls.orig_store = serving_app.user_store
+        serving_app.user_store = UserStore(os.path.join(cls.tmpdir.name, "users.db"))
         cls.client = serving_app.app.test_client()
+
+    @classmethod
+    def tearDownClass(cls):
+        serving_app.user_store = cls.orig_store
+        cls.tmpdir.cleanup()
 
     def test_static_routes_served(self):
         paths = [
@@ -34,24 +44,36 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
             self.assertEqual(resp.status_code, 200, f"Expected 200 for {p}")
             resp.close()
 
-    def test_csp_header_default_and_env_toggle_and_https_only_hsts(self):
-        # Default enabled
+    def test_csp_header_exact_match_between_flask_and_caddy_and_https_only_hsts(self):
         os.environ.pop("ENABLE_CSP_HEADER", None)
         r = self.client.get("/")
-        csp = r.headers.get("Content-Security-Policy", "")
-        self.assertIn("default-src 'self'", csp)
-        self.assertIn("script-src 'self'", csp)
-        self.assertIn("style-src 'self'", csp)
-        self.assertIn("img-src 'self' https://image.tmdb.org data:", csp)
+        flask_csp = r.headers.get("Content-Security-Policy", "")
+        self.assertIn("default-src 'self'", flask_csp)
+        self.assertIn("frame-ancestors 'none'", flask_csp)
+        self.assertIn("img-src 'self' https://image.tmdb.org data:", flask_csp)
         self.assertNotIn("Strict-Transport-Security", r.headers)
         r.close()
 
-        # HTTPS forwarded -> HSTS present
-        r_https = self.client.get("/", headers={"X-Forwarded-Proto": "https"})
+        # Spoofed X-Forwarded-Proto on untrusted direct HTTP MUST NOT emit HSTS
+        r_spoof = self.client.get("/", headers={"X-Forwarded-Proto": "https"})
+        self.assertNotIn("Strict-Transport-Security", r_spoof.headers)
+        r_spoof.close()
+
+        # Genuine HTTPS request (request.is_secure == True) emits HSTS
+        r_https = self.client.get("/", base_url="https://localhost")
         self.assertIn("Strict-Transport-Security", r_https.headers)
         r_https.close()
 
-        # Disabled via env
+        # Caddyfile CSP must match Flask CSP verbatim
+        with open(os.path.join(PROJECT_ROOT, "Caddyfile"), encoding="utf-8") as f:
+            caddy = f.read()
+        m = re.search(r'Content-Security-Policy\s+"([^"]+)"', caddy)
+        self.assertIsNotNone(m, "CSP header not found in Caddyfile")
+        self.assertEqual(m.group(1), flask_csp, "Caddyfile CSP and Flask CSP must match verbatim")
+        self.assertIn("@https protocol https", caddy)
+        self.assertIn("header @https Strict-Transport-Security", caddy)
+
+        # Env toggle disables Flask CSP
         os.environ["ENABLE_CSP_HEADER"] = "false"
         try:
             r_off = self.client.get("/")
@@ -60,19 +82,19 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
         finally:
             os.environ.pop("ENABLE_CSP_HEADER", None)
 
-    def test_caddyfile_has_strict_csp_and_https_only_hsts(self):
-        caddy = open(os.path.join(PROJECT_ROOT, "Caddyfile"), encoding="utf-8").read()
-        self.assertIn("Content-Security-Policy", caddy)
-        self.assertIn("img-src 'self' https://image.tmdb.org data:", caddy)
-        self.assertIn("@https protocol https", caddy)
-        self.assertIn("header @https Strict-Transport-Security", caddy)
+    def test_health_reports_product_version_not_v1_thesis(self):
+        r = self.client.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        ver = r.get_json().get("model_version", "")
+        self.assertNotEqual(ver, "v1.0-thesis")
+        self.assertTrue(bool(ver))
 
-    def test_html_no_inline_script_style_or_event_handlers_and_attribution(self):
+    def test_html_no_inline_script_style_or_event_handlers_and_clean_copy(self):
         tmdb_line = "This product uses the TMDB API but is not endorsed or certified by TMDB."
         for fname in ("index.html", "privacy.html"):
-            html = open(os.path.join(STATIC_DIR, fname), encoding="utf-8").read()
+            with open(os.path.join(STATIC_DIR, fname), encoding="utf-8") as f:
+                html = f.read()
             self.assertIn(tmdb_line, html)
-            # Only <script src="/static/..."> allowed; no inline script body
             for m in re.finditer(r"<script\b([^>]*)>(.*?)</script>", html, re.S | re.I):
                 attrs, body = m.group(1), m.group(2).strip()
                 self.assertIn('src="/static/', attrs, f"Inline script found in {fname}")
@@ -80,20 +102,25 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
             self.assertNotRegex(html, r"<style\b", f"Inline <style> found in {fname}")
             self.assertNotRegex(html, r"\son[a-z]+\s*=", f"Inline event handler found in {fname}")
             self.assertNotRegex(html, r"\sstyle\s*=", f"Inline style= attribute found in {fname}")
+            self.assertNotIn("Movie Lakehouse Serving Platform", html)
+            self.assertNotIn("Anonymous Cookie Identifier", html)
+            self.assertNotIn("Zero-PII", html)
 
-        privacy_html = open(os.path.join(STATIC_DIR, "privacy.html"), encoding="utf-8").read()
-        self.assertNotIn("Zero-PII", privacy_html)
-
-    def test_js_no_innerhtml_or_eval_and_no_hardcoded_metrics(self):
+    def test_js_no_unsafe_dom_or_hardcoded_metrics(self):
         js_dir = os.path.join(STATIC_DIR, "js")
+        unsafe_re = re.compile(
+            r"\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|document\.write\b|\beval\s*\(|new\s+Function\b|setAttribute\s*\(\s*['\"](on|style|href|src)"
+        )
         for fname in os.listdir(js_dir):
             if not fname.endswith(".js"):
                 continue
-            src = open(os.path.join(js_dir, fname), encoding="utf-8").read()
-            self.assertNotRegex(src, r"\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\beval\s*\(|new\s+Function\b", f"Unsafe DOM/JS in {fname}")
+            with open(os.path.join(js_dir, fname), encoding="utf-8") as f:
+                src = f.read()
+            self.assertNotRegex(src, unsafe_re, f"Unsafe DOM/JS pattern in {fname}")
             self.assertNotIn("15.871", src, f"Hardcoded catalog size in {fname}")
             self.assertNotIn("85,39", src, f"Hardcoded accuracy in {fname}")
             self.assertNotIn("đa dạng hơn", src, f"Forbidden phrase in {fname}")
+            self.assertNotIn("Trung binh", src, f"Missing diacritic typo in {fname}")
 
     def test_static_js_css_budget_under_100kb(self):
         total_bytes = 0
@@ -103,40 +130,74 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
                 total_bytes += os.path.getsize(os.path.join(d, fname))
         self.assertLessEqual(total_bytes, 100 * 1024, f"JS+CSS budget exceeded: {total_bytes} bytes")
 
-    def test_batch_movies_endpoint(self):
-        # Valid with duplicates + unknown ID skipped
+    def test_batch_movies_endpoint_full_contract_no_cookie_and_rate_limited(self):
+        # Valid with duplicates + unknown ID skipped; MUST NOT set any cookie
         r = self.client.get("/api/movies?ids=155,155,567973,999999999")
         self.assertEqual(r.status_code, 200)
+        self.assertNotIn("Set-Cookie", r.headers)
         data = r.get_json()
         self.assertEqual(data["status"], "success")
-        ids = [m["movieId"] for m in data["results"]]
-        self.assertEqual(ids, [155, 567973])
+        self.assertEqual([m["movieId"] for m in data["results"]], [155, 567973])
         self.assertTrue(all(m["recommendable"] is True for m in data["results"]))
 
-        # Missing ids
-        r_miss = self.client.get("/api/movies")
-        self.assertEqual(r_miss.status_code, 400)
-        self.assertEqual(r_miss.get_json()["error_code"], "MISSING_MOVIE_IDS")
+        # Missing / empty
+        for url in ("/api/movies", "/api/movies?ids=", "/api/movies?ids=,,,"):
+            r_miss = self.client.get(url)
+            self.assertEqual(r_miss.status_code, 400)
+            self.assertEqual(r_miss.get_json()["error_code"], "MISSING_MOVIE_IDS")
 
-        # Invalid id
-        r_bad = self.client.get("/api/movies?ids=155,abc")
-        self.assertEqual(r_bad.status_code, 400)
-        self.assertEqual(r_bad.get_json()["error_code"], "INVALID_MOVIE_ID")
+        # Non-numeric / 0 / negative
+        for bad in ("155,abc", "0", "-5", "155,-1"):
+            r_bad = self.client.get(f"/api/movies?ids={bad}")
+            self.assertEqual(r_bad.status_code, 400)
+            self.assertEqual(r_bad.get_json()["error_code"], "INVALID_MOVIE_ID")
 
-        # Too many (> 50)
+        # 51 unique IDs -> 400 TOO_MANY_IDS
         many = ",".join(str(i) for i in range(1, 52))
         r_many = self.client.get(f"/api/movies?ids={many}")
         self.assertEqual(r_many.status_code, 400)
         self.assertEqual(r_many.get_json()["error_code"], "TOO_MANY_IDS")
 
+        # Counted toward global read rate limit
+        with serving_app._rate_limit_lock:
+            serving_app.api_read_calls_by_ip.clear()
+        os.environ["API_READ_RATE_LIMIT_PER_MIN"] = "2"
+        try:
+            self.assertEqual(self.client.get("/api/movies?ids=155").status_code, 200)
+            self.assertEqual(self.client.get("/api/movies?ids=155").status_code, 200)
+            r_429 = self.client.get("/api/movies?ids=155")
+            self.assertEqual(r_429.status_code, 429)
+            self.assertEqual(r_429.get_json()["error_code"], "RATE_LIMIT_EXCEEDED")
+        finally:
+            os.environ.pop("API_READ_RATE_LIMIT_PER_MIN", None)
+            with serving_app._rate_limit_lock:
+                serving_app.api_read_calls_by_ip.clear()
+
+    def test_cold_start_personal_uses_bayesian_rating_not_raw_low_vote_average(self):
+        # Fresh client with 0 likes -> cold_start_fallback
+        r = self.client.get("/api/recommend/personal?top_k=10")
+        self.assertEqual(r.status_code, 200)
+        data = r.get_json()
+        self.assertEqual(data["strategy"], "cold_start_fallback")
+        recs = data["recommendations"]
+        self.assertEqual(len(recs), 10)
+        # No low-vote-count movie (e.g. < 500 votes) should dominate the top-10 cold start
+        for rec in recs:
+            self.assertGreaterEqual(rec["vote_count"], 500, f"Low vote_count movie in cold-start top-10: {rec}")
+
     def test_all_five_quick_chips_return_local_catalog_results(self):
-        chips = ["Batman", "Inception", "Furie", "Parasite", "Interstellar"]
-        for term in chips:
+        for term in ("Batman", "Inception", "Furie", "Parasite", "Interstellar"):
             r = self.client.get(f"/api/search?q={term}&limit=5")
             self.assertEqual(r.status_code, 200)
             data = r.get_json()
-            self.assertEqual(data["source"], "local_catalog", f"Chip '{term}' did not hit local catalog")
-            self.assertGreaterEqual(data["count"], 1, f"Chip '{term}' returned 0 results")
+            self.assertEqual(data["source"], "local_catalog")
+            self.assertGreaterEqual(data["count"], 1)
+
+    def test_mit_license_file_exists(self):
+        lic_path = os.path.join(PROJECT_ROOT, "LICENSE")
+        self.assertTrue(os.path.isfile(lic_path))
+        with open(lic_path, encoding="utf-8") as f:
+            self.assertIn("MIT License", f.read())
 
 
 if __name__ == "__main__":

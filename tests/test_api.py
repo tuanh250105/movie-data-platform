@@ -32,7 +32,9 @@ class TestServingAPI(unittest.TestCase):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         body = res.get_data(as_text=True)
-        self.assertIn("Movie Lakehouse Serving Platform", body)
+        self.assertIn('lang="vi"', body)
+        self.assertIn('id="search-form"', body)
+        self.assertIn("Kho Phim Lakehouse", body)
         self.assertIn("not endorsed or certified by TMDB", body)
 
     def test_health_endpoint_reports_variant_b_and_clean_metrics(self):

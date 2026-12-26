@@ -58,7 +58,10 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
     def test_privacy_page_served(self):
         res = self.client.get("/privacy")
         self.assertEqual(res.status_code, 200)
-        self.assertIn("Anonymous Cookie Identifier", res.get_data(as_text=True))
+        body = res.get_data(as_text=True)
+        self.assertIn('lang="vi"', body)
+        self.assertIn('id="open-delete-modal"', body)
+        self.assertIn("Quyền riêng tư", body)
 
     def test_importing_app_creates_no_files_in_data_dir(self):
         import subprocess

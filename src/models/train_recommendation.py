@@ -179,8 +179,15 @@ class MovieRecommender:
             return [], "empty_catalog"
 
         if not liked_indices:
-            # Cold-start fallback: rank by precomputed quality/popularity score
-            ranking_scores = self._quality.copy()
+            # Cold-start fallback: rank by Bayesian TMDb rating (m=50) + normalized log1p(vote_count)
+            _, w_rat, w_pop = weights
+            w_sum = w_rat + w_pop
+            if w_sum > 0:
+                ranking_scores = (
+                    w_rat * self._personal_bayes_rating + w_pop * self._personal_log_votecount
+                ) / w_sum
+            else:
+                ranking_scores = 0.5 * self._personal_bayes_rating + 0.5 * self._personal_log_votecount
             for ex in exclude_set:
                 ranking_scores[ex] = -1.0
             k = min(top_k, n_items)

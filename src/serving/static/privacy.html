@@ -9,18 +9,20 @@
 <body>
   <a class="skip-link" href="#main-content">Chuyển tới nội dung chính</a>
 
-  <header class="site-header">
+  <header id="site-header" class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="/">
-        <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-          <path d="M7 4v16M17 4v16M2 12h20"></path>
-        </svg>
-        <span>Kho Phim Lakehouse</span>
-      </a>
-      <div class="header-actions">
-        <a class="btn btn-sm" href="/">Quay lại trang chính</a>
-        <button id="theme-toggle" class="btn btn-sm" type="button" aria-pressed="false">Giao diện sáng</button>
+      <div class="header-top">
+        <a class="brand" href="/">
+          <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <path d="M7 4v16M17 4v16M2 12h20"></path>
+          </svg>
+          <span>Kho Phim Lakehouse</span>
+        </a>
+        <div class="header-actions">
+          <a class="btn btn-sm" href="/">Trang chính</a>
+          <button id="theme-toggle" class="btn btn-sm" type="button" aria-pressed="false">Giao diện sáng</button>
+        </div>
       </div>
     </div>
   </header>
@@ -29,38 +31,44 @@
     <div class="container prose">
       <div>
         <h1 class="panel-title">Chính sách Quyền riêng tư &amp; Giấy phép Dữ liệu</h1>
-        <p class="panel-subtitle">Hệ thống cá nhân hóa gợi ý được thiết kế theo nguyên tắc thu thập tối thiểu (Data Minimization).</p>
+        <p class="panel-subtitle">Hệ thống được thiết kế theo nguyên tắc thu thập tối thiểu: bạn có thể tìm phim và lưu danh sách mà không cần đăng ký tài khoản.</p>
       </div>
 
       <section class="prose-card" aria-labelledby="sec-user-data">
-        <h2 id="sec-user-data">1. Dữ liệu người dùng (Lưu trữ ẩn danh tối thiểu)</h2>
+        <h2 id="sec-user-data">1. Chúng tôi lưu gì khi bạn sử dụng trang?</h2>
         <ul>
-          <li><strong>Định danh ẩn danh (Anonymous Cookie Identifier):</strong> Khi bạn tương tác lưu sở thích lần đầu, máy chủ cấp một cookie thiết yếu ngẫu nhiên <code>ml_uid</code> (UUIDv4, <code>HttpOnly</code>, <code>SameSite=Lax</code>, tự bật cờ <code>Secure</code> khi chạy qua HTTPS, thời hạn 1 năm). Hệ thống không thu thập họ tên, email, mật khẩu hay số điện thoại.</li>
-          <li><strong>Bảo vệ CSRF cho thao tác ghi:</strong> Các yêu cầu thay đổi trạng thái (<code>POST /api/feedback</code>, <code>POST /api/watchlist</code>, <code>POST /api/impressions</code>, <code>DELETE /api/user/me</code>) kiểm tra header <code>Origin</code>/<code>Referer</code> khớp tên miền máy chủ và từ chối yêu cầu sai nguồn bằng mã lỗi <code>403</code>.</li>
-          <li><strong>4 bảng lưu trữ tối thiểu trong SQLite:</strong> <code>users</code> (mã UUID ẩn danh và thời điểm hoạt động), <code>feedback</code> (phim thích / không thích), <code>watchlist</code> (danh sách xem sau), và <code>impressions</code> (ghi nhận gợi ý hiển thị để đánh giá chất lượng).</li>
+          <li><strong>Cookie phiên ẩn danh (<code>ml_uid</code>):</strong> Khi bạn mở mục "Dành cho bạn", "Xem sau" hoặc bấm Thích/Xem sau lần đầu, máy chủ cấp một mã ngẫu nhiên lưu trong cookie trình duyệt. Hệ thống không yêu cầu và không lưu họ tên, email, mật khẩu hay số điện thoại.</li>
+          <li><strong>Danh sách tương tác của riêng bạn:</strong> Chỉ lưu mã các phim bạn đã bấm Thích, Không thích, Xem sau và lượt hiển thị gợi ý để cải thiện danh sách gợi ý.</li>
+          <li><strong>Thời hạn lưu giữ:</strong> Dữ liệu của phiên không hoạt động sẽ tự động được dọn sạch sau <strong>365 ngày</strong>, hoặc bạn có thể xóa ngay bên dưới.</li>
+          <li><strong>Địa chỉ IP và giới hạn tốc độ:</strong> Địa chỉ IP chỉ được giữ tạm trong bộ nhớ RAM của máy chủ để chống gửi yêu cầu quá nhanh (rate limiting), không lưu vào cơ sở dữ liệu người dùng.</li>
         </ul>
+
+        <details class="tech-details">
+          <summary>Chi tiết kỹ thuật dành cho quản trị &amp; kiểm toán</summary>
+          <p>Cookie <code>ml_uid</code> là chuỗi UUIDv4 đặt cờ <code>HttpOnly</code>, <code>SameSite=Lax</code> và tự bật <code>Secure</code> khi chạy qua HTTPS. Các endpoint ghi (<code>POST /api/feedback</code>, <code>POST /api/watchlist</code>, <code>POST /api/impressions</code>, <code>DELETE /api/user/me</code>) kiểm tra header <code>Origin</code>/<code>Referer</code> chống CSRF (trả 403 nếu sai nguồn). Dữ liệu lưu trong 4 bảng SQLite (<code>users</code>, <code>feedback</code>, <code>watchlist</code>, <code>impressions</code>) với xóa tầng <code>ON DELETE CASCADE</code>.</p>
+        </details>
       </section>
 
-      <section class="prose-card" aria-labelledby="sec-logs">
-        <h2 id="sec-logs">2. Nhật ký hệ thống &amp; Bảo mật bí mật</h2>
+      <section class="prose-card" aria-labelledby="sec-network">
+        <h2 id="sec-network">2. Kết nối bên ngoài &amp; Nhật ký máy chủ</h2>
         <ul>
-          <li>Nhật ký ứng dụng xuất ở định dạng JSON có cấu trúc; bộ lọc tự động che khóa API TMDb trước khi ghi log.</li>
-          <li>Tệp cấu hình bí mật <code>.env</code> bị loại trừ khỏi kho mã nguồn và ảnh đóng gói Docker.</li>
+          <li><strong>Áp phích phim từ TMDb:</strong> Hình ảnh áp phích được trình duyệt tải trực tiếp từ máy chủ <code>image.tmdb.org</code> (với <code>referrerpolicy="no-referrer"</code>). Do đó địa chỉ IP trình duyệt của bạn sẽ kết nối tới máy chủ/CDN của TMDb khi tải ảnh.</li>
+          <li><strong>Nhật ký ứng dụng và proxy:</strong> Máy chủ proxy (như Caddy) có thể ghi nhận nhật ký truy cập HTTP cơ bản phục vụ vận hành và bảo mật; nhật ký ứng dụng tự động che khóa API bí mật trước khi ghi.</li>
         </ul>
       </section>
 
       <section class="prose-card" aria-labelledby="sec-license">
-        <h2 id="sec-license">3. Giấy phép dữ liệu bên thứ ba</h2>
+        <h2 id="sec-license">3. Giấy phép mã nguồn &amp; Dữ liệu bên thứ ba</h2>
         <ul>
-          <li><strong>Mã nguồn dự án:</strong> Giấy phép MIT (chỉ áp dụng cho mã nguồn).</li>
+          <li><strong>Mã nguồn dự án:</strong> Phát hành theo giấy phép <strong>MIT</strong> (xem tệp <code>LICENSE</code> tại thư mục gốc kho mã nguồn) - chỉ áp dụng cho mã nguồn.</li>
           <li><strong>TMDb API:</strong> Siêu dữ liệu phim, bài đánh giá và áp phích thuộc quyền sở hữu của The Movie Database (TMDb).</li>
-          <li><strong>MovieLens (ml-latest-small):</strong> Thuộc bản quyền GroupLens Research, chỉ sử dụng cho mục đích đánh giá ngoại tuyến nghiên cứu và giáo dục phi thương mại, không phân phối lại trong sản phẩm.</li>
+          <li><strong>MovieLens (ml-latest-small):</strong> Thuộc bản quyền GroupLens Research, chỉ dùng cho đánh giá ngoại tuyến phục vụ nghiên cứu, không phân phối lại trong sản phẩm.</li>
         </ul>
       </section>
 
       <section class="prose-card danger-zone" aria-labelledby="sec-delete">
         <h2 id="sec-delete">4. Quyền tự xóa dữ liệu của bạn</h2>
-        <p>Bạn có thể xóa vĩnh viễn toàn bộ danh sách Thích, Không thích, Xem sau và hủy cookie <code>ml_uid</code> bất kỳ lúc nào (xóa tầng <code>ON DELETE CASCADE</code> qua <code>DELETE /api/user/me</code>).</p>
+        <p>Bạn có thể xóa vĩnh viễn toàn bộ danh sách Thích, Không thích, Xem sau và hủy cookie <code>ml_uid</code> ngay lập tức.</p>
         <div id="delete-status" class="status-banner hidden" role="status" aria-live="polite"></div>
         <button id="open-delete-modal" class="btn btn-danger" type="button">Xóa dữ liệu của tôi</button>
       </section>
@@ -82,9 +90,9 @@
     </div>
   </div>
 
-  <footer class="site-footer">
+  <footer id="site-footer" class="site-footer">
     <div class="container footer-inner">
-      <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p id="tmdb-attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </div>
   </footer>
 

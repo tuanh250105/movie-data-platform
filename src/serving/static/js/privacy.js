@@ -51,15 +51,26 @@
 
     if (!openBtn || !modal) return;
 
+    function setBgInert(on) {
+      ["site-header", "main-content", "site-footer"].forEach((id) => {
+        const n = document.getElementById(id);
+        if (!n) return;
+        if (on) { n.setAttribute("inert", ""); n.setAttribute("aria-hidden", "true"); }
+        else { n.removeAttribute("inert"); n.removeAttribute("aria-hidden"); }
+      });
+    }
+
     function openModal() {
       backdrop.classList.remove("hidden");
       modal.classList.remove("hidden");
+      setBgInert(true);
       cancelBtn.focus();
     }
 
     function closeModal() {
       backdrop.classList.add("hidden");
       modal.classList.add("hidden");
+      setBgInert(false);
       openBtn.focus();
     }
 
@@ -68,7 +79,14 @@
     closeBtn.addEventListener("click", closeModal);
     backdrop.addEventListener("click", closeModal);
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !modal.classList.contains("hidden")) closeModal();
+      if (modal.classList.contains("hidden")) return;
+      if (e.key === "Escape") { closeModal(); return; }
+      if (e.key === "Tab") {
+        const btns = [closeBtn, cancelBtn, confirmBtn].filter((b) => b && !b.disabled);
+        if (!btns.length) return;
+        if (e.shiftKey && document.activeElement === btns[0]) { e.preventDefault(); btns[btns.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === btns[btns.length - 1]) { e.preventDefault(); btns[0].focus(); }
+      }
     });
 
     confirmBtn.addEventListener("click", async () => {

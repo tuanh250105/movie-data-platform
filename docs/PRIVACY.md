@@ -4,7 +4,9 @@
 
 Hệ thống cá nhân hóa gợi ý (`src/serving/user_store.py`) được thiết kế theo nguyên tắc **thu thập tối thiểu (Data Minimization)**:
 
-- **Định danh ẩn danh**: Khi người dùng tương tác lần đầu, server cấp một cookie ngẫu nhiên `ml_uid` (UUIDv4, `HttpOnly`, `SameSite=Lax`, tự bật cờ `Secure` khi chạy qua HTTPS / `FORCE_SECURE_COOKIE=true`, thời hạn 1 năm). Hệ thống **không** thu thập họ tên, email, mật khẩu, số điện thoại hay thông tin nhận dạng cá nhân (PII).
+- **Định danh ẩn danh**: Khi người dùng tương tác lưu sở thích lần đầu, server cấp một cookie ngẫu nhiên `ml_uid` (UUIDv4, `HttpOnly`, `SameSite=Lax`, tự bật cờ `Secure` khi chạy qua HTTPS / `FORCE_SECURE_COOKIE=true`, thời hạn 1 năm). Hệ thống **không** thu thập họ tên, email, mật khẩu, số điện thoại hay thông tin nhận dạng cá nhân.
+- **Thời hạn lưu giữ & Địa chỉ IP**: Phiên không hoạt động sẽ tự động được dọn sạch sau **365 ngày**. Địa chỉ IP của người dùng chỉ được giữ tạm trong bộ nhớ RAM để áp dụng giới hạn tốc độ chống spam (rate limiting), không lưu vào cơ sở dữ liệu người dùng.
+- **Tải ảnh áp phích từ TMDb & Nhật ký proxy**: Hình ảnh áp phích phim được trình duyệt tải trực tiếp từ `image.tmdb.org` (với `referrerpolicy="no-referrer"`), do đó địa chỉ IP trình duyệt sẽ kết nối tới máy chủ/CDN của TMDb khi hiển thị ảnh. Máy chủ proxy (như Caddy) có thể ghi nhận nhật ký truy cập HTTP cơ bản phục vụ vận hành và bảo mật.
 - **Bảo vệ CSRF cho các endpoint thay đổi trạng thái** (`POST /api/feedback`, `POST /api/watchlist`, `POST /api/impressions`, `DELETE /api/user/me`):
   - Nếu request mang header `Origin` hoặc `Referer` từ tên miền khác `request.host`, server từ chối bằng `HTTP 403 (CSRF_ORIGIN_MISMATCH)`.
   - Khi **vắng cả `Origin` lẫn `Referer`** (ví dụ gọi từ `curl` hoặc client CLI không phải trình duyệt), server **cho qua** để giữ tính tiện dụng API; trên trình duyệt thật, `SameSite=Lax` + việc trình duyệt luôn gửi `Origin` với cross-site `POST`/`DELETE` + yêu cầu `Content-Type: application/json` ngăn chặn tấn công CSRF.
