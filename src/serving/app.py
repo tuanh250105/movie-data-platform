@@ -75,9 +75,15 @@ SERVER_START_TIME = time.time()
 MODELS_DIR = os.getenv("MODELS_DIR", os.path.join(PROJECT_ROOT, "models"))
 USER_DB_PATH = os.getenv("USER_DB_PATH", os.path.join(PROJECT_ROOT, "data", "user", "users.db"))
 MAX_SEARCH_QUERY_LEN = 100
+MAX_BATCH_MOVIE_IDS = 50
 MAX_SENTIMENT_TEXT_LEN = 5000
 MIN_SENTIMENT_WORD_COUNT = 10
 USER_COOKIE_NAME = "ml_uid"
+CSP_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; "
+    "img-src 'self' https://image.tmdb.org data:; connect-src 'self'; "
+    "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+)
 
 # Thread-safe per-IP rate limiters:
 # 1. Global API limiter (all /api/* routes, separate read/write buckets, env-configurable)
@@ -307,6 +313,21 @@ def _enforce_global_api_rate_limit():
         hist.append(now)
         bucket_map[ip] = hist
     return None
+
+
+@app.after_request
+def _apply_security_headers(response):
+    """Applies strict CSP (env-toggleable, default enabled) and standard security headers."""
+    enable_csp = os.getenv("ENABLE_CSP_HEADER", "true").strip().lower() not in ("0", "false", "no", "off")
+    if enable_csp and "Content-Security-Policy" not in response.headers:
+        response.headers["Content-Security-Policy"] = CSP_POLICY
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    is_https = request.is_secure or request.headers.get("X-Forwarded-Proto", "").strip().lower() == "https"
+    if is_https and "Strict-Transport-Security" not in response.headers:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 def _check_new_user_ip_quota(uid: str):
@@ -766,6 +787,63 @@ def search_movies():
         "count": 0,
         "latency_ms": elapsed_ms,
         "results": [],
+    }), 200
+
+
+@app.route("/api/movies", methods=["GET"])
+def get_movies_by_ids():
+    """Batch lookup of up to 50 catalog movies by comma-separated integer IDs."""
+    raw_ids = request.args.get("ids", "").strip()
+    if not raw_ids:
+        return jsonify({
+            "status": "error",
+            "error_code": "MISSING_MOVIE_IDS",
+            "message": "Query parameter 'ids' is required (comma-separated integer IDs, max 50).",
+        }), 400
+
+    tokens = [tok.strip() for tok in raw_ids.split(",") if tok.strip()]
+    if not tokens:
+        return jsonify({
+            "status": "error",
+            "error_code": "MISSING_MOVIE_IDS",
+            "message": "Query parameter 'ids' must contain at least one integer ID.",
+        }), 400
+
+    deduped_ids: List[int] = []
+    seen: Set[int] = set()
+    for tok in tokens:
+        try:
+            mid = int(tok)
+            if mid <= 0:
+                raise ValueError("non-positive")
+        except ValueError:
+            return jsonify({
+                "status": "error",
+                "error_code": "INVALID_MOVIE_ID",
+                "message": f"Invalid movie ID '{tok}'. All IDs must be positive integers.",
+            }), 400
+        if mid not in seen:
+            seen.add(mid)
+            deduped_ids.append(mid)
+
+    if len(deduped_ids) > MAX_BATCH_MOVIE_IDS:
+        return jsonify({
+            "status": "error",
+            "error_code": "TOO_MANY_IDS",
+            "message": f"At most {MAX_BATCH_MOVIE_IDS} unique movie IDs are allowed per request.",
+        }), 400
+
+    results = []
+    with _model_lock:
+        for mid in deduped_ids:
+            idx = recommender.find_movie_index(mid)
+            if idx is not None:
+                results.append(serialize_movie(recommender.movies_df.iloc[idx], recommendable=True))
+
+    return jsonify({
+        "status": "success",
+        "count": len(results),
+        "results": results,
     }), 200
 
 

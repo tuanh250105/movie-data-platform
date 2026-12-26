@@ -4,12 +4,15 @@
     encode gzip zstd
 
     header {
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
         X-Content-Type-Options "nosniff"
         X-Frame-Options "SAMEORIGIN"
         Referrer-Policy "strict-origin-when-cross-origin"
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
         -Server
     }
+
+    @https protocol https
+    header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
     # Block external access to /api/admin/* (case-insensitive, after Caddy path/percent normalization)
     @admin path_regexp (?i)^/api/admin(/|$)

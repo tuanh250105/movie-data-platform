@@ -160,6 +160,9 @@ curl "http://localhost:5000/api/search?q=batman&limit=5"
 # 3. Gợi ý Top-10 theo movieId duy nhất (ví dụ 155 = The Dark Knight)
 curl "http://localhost:5000/api/recommend/155?top_k=10&sort_by=final"
 
+# 3b. Tra cứu lô tối đa 50 phim theo danh sách ID (dùng cho tab Xem sau)
+curl "http://localhost:5000/api/movies?ids=155,567973"
+
 # 4. Phân tích cảm xúc bài đánh giá (có confidence guard & cảnh báo < 10 từ)
 curl -X POST http://localhost:5000/api/sentiment \
   -H "Content-Type: application/json" \
