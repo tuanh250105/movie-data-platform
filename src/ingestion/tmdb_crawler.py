@@ -171,18 +171,63 @@ def resolve_keyword_id(keyword_name: str) -> Optional[int]:
     KEYWORD_ID_CACHE[clean_key] = best_id
     return best_id
 
-def load_existing_ids() -> Set[int]:
-    """Preloads existing movie IDs from CSV to guarantee incremental crawling."""
-    if not os.path.exists(MOVIES_CSV):
-        return set()
+def load_existing_id_media_types(csv_path: str = MOVIES_CSV) -> Dict[int, str]:
+    """Preloads existing {id: media_type} from movies_metadata.csv for incremental crawl + cross-media_type guard."""
+    if not os.path.exists(csv_path):
+        return {}
     try:
-        df = pd.read_csv(MOVIES_CSV, usecols=["id"])
-        existing_ids = set(df["id"].dropna().astype(int).tolist())
-        print(f"Preloaded {len(existing_ids)} existing items from dataset.")
-        return existing_ids
+        cols = pd.read_csv(csv_path, nrows=0).columns.tolist()
+        usecols = ["id", "media_type"] if "media_type" in cols else ["id"]
+        df = pd.read_csv(csv_path, usecols=usecols)
+        result: Dict[int, str] = {}
+        for _, row in df.dropna(subset=["id"]).iterrows():
+            rid = int(row["id"])
+            mt = str(row.get("media_type", "")).strip().lower() if "media_type" in df.columns else ""
+            if rid not in result:
+                result[rid] = mt
+        print(f"Preloaded {len(result)} existing items from dataset.")
+        return result
     except Exception as e:
         print(f"Could not load existing IDs: {e}")
-        return set()
+        return {}
+
+
+def load_existing_ids() -> Set[int]:
+    """Preloads existing movie IDs from CSV to guarantee incremental crawling."""
+    return set(load_existing_id_media_types().keys())
+
+
+def record_crawler_media_type_conflict(
+    item_id: int,
+    existing_media_type: str,
+    incoming_media_type: str,
+    conflict_log_path: Optional[str] = None,
+) -> bool:
+    """
+    Returns True and logs a warning/JSONL record if incoming_media_type conflicts with
+    existing_media_type for the same single-integer TMDb id (prevents cross-media_type overwrite).
+    """
+    ex = str(existing_media_type or "").strip().lower()
+    inc = str(incoming_media_type or "").strip().lower()
+    if ex and inc and ex != inc:
+        print(
+            f"[Crawler Guard] WARNING: Cross-media_type conflict on id={item_id} "
+            f"(existing={ex}, incoming={inc}); skipping to prevent overwrite.",
+            flush=True,
+        )
+        log_path = conflict_log_path or os.getenv("MEDIA_TYPE_CONFLICTS_LOG", "")
+        if log_path:
+            os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
+            entry = {
+                "source": "tmdb_crawler",
+                "id": int(item_id),
+                "existing_media_type": ex,
+                "incoming_media_type": inc,
+            }
+            with open(log_path, "a", encoding="utf-8") as cf:
+                cf.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        return True
+    return False
 
 def fetch_movie_details(movie_id: int) -> Dict:
     """Fetches full movie details including credits, keywords, and reviews."""
@@ -210,7 +255,8 @@ def crawl_key_driven_dataset(
     start_timestamp = time.time()
     max_duration_sec = max_runtime_min * 60.0 if max_runtime_min > 0 else 0
 
-    seen_ids: Set[int] = load_existing_ids()
+    seen_media_types: Dict[int, str] = load_existing_id_media_types()
+    seen_ids: Set[int] = set(seen_media_types.keys())
     initial_count = len(seen_ids)
 
     print("Starting Multi-Task and Regionally Diverse TMDb Crawler...", flush=True)
@@ -253,7 +299,14 @@ def crawl_key_driven_dataset(
             return
 
         movie_id = item.get("id")
-        if not movie_id or movie_id in seen_ids:
+        if not movie_id:
+            return
+        if movie_id in seen_ids:
+            record_crawler_media_type_conflict(
+                int(movie_id),
+                seen_media_types.get(int(movie_id), ""),
+                media_type,
+            )
             return
 
         # 1. Release date filter
@@ -295,6 +348,7 @@ def crawl_key_driven_dataset(
             vote_count = details.get("vote_count", 0)
 
         seen_ids.add(movie_id)
+        seen_media_types[int(movie_id)] = str(media_type).strip().lower()
 
         rows_dict = build_bronze_rows(details, media_type=media_type, poster_path=poster_path)
         movies_list.extend(rows_dict["movies_metadata"])
@@ -584,14 +638,28 @@ if __name__ == "__main__":
     selected_keywords = [k.strip() for k in args.keywords.split(",")] if args.keywords else None
     selected_languages = [l.strip() for l in args.languages.split(",")] if args.languages else None
 
-    crawl_key_driven_dataset(
-        mode=args.mode,
-        target_movie_count=args.limit,
-        selected_genres=selected_genres,
-        selected_keywords=selected_keywords,
-        selected_languages=selected_languages,
-        start_year=args.start_year,
-        end_year=args.end_year,
-        max_runtime_min=args.max_runtime_min,
-        start_page=args.start_page
-    )
+    def _do_crawl():
+        crawl_key_driven_dataset(
+            mode=args.mode,
+            target_movie_count=args.limit,
+            selected_genres=selected_genres,
+            selected_keywords=selected_keywords,
+            selected_languages=selected_languages,
+            start_year=args.start_year,
+            end_year=args.end_year,
+            max_runtime_min=args.max_runtime_min,
+            start_page=args.start_page
+        )
+
+    if os.getenv("PIPELINE_LOCK_HELD", "0") == "1":
+        _do_crawl()
+    else:
+        import sys as _sys
+        _sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "pipeline"))
+        from pipeline_lock import PipelineLockBusyError, acquire_pipeline_lock, default_lock_path
+        try:
+            with acquire_pipeline_lock(default_lock_path(RAW_DATA_DIR), owner="tmdb_crawler"):
+                _do_crawl()
+        except PipelineLockBusyError as exc:
+            print(f"[CRAWLER LOCK BUSY] {exc}", file=_sys.stderr, flush=True)
+            _sys.exit(2)

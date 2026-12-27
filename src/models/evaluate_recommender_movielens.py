@@ -160,7 +160,18 @@ def run_evaluation():
     M = tfidf_art["tfidf_matrix"]
     M_T = M.T.tocsr()
 
-    tmdb_to_row = {int(row["id"]): int(i) for i, row in df_idx.iterrows()}
+    # Exclude media_type == 'tv' IDs from MovieLens movie-only join (C3 contamination guard)
+    tv_ids_to_exclude = set()
+    bronze_mm_p = os.path.join(PROJECT_ROOT, "data", "raw", "movies_metadata.parquet")
+    if os.path.exists(bronze_mm_p):
+        b_mm = pd.read_parquet(bronze_mm_p, columns=["id", "media_type"])
+        tv_ids_to_exclude = set(b_mm[b_mm["media_type"] == "tv"]["id"].astype(int).tolist())
+
+    tmdb_to_row = {
+        int(row["id"]): int(i)
+        for i, row in df_idx.iterrows()
+        if int(row["id"]) not in tv_ids_to_exclude
+    }
 
     df_links["tmdbId_num"] = pd.to_numeric(df_links["tmdbId"], errors="coerce")
     df_links = df_links.dropna(subset=["tmdbId_num"]).copy()

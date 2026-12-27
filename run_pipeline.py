@@ -15,6 +15,8 @@ import sys
 import time
 
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(PROJECT_ROOT, "src", "pipeline"))
+from pipeline_lock import PipelineLockBusyError, acquire_pipeline_lock, default_lock_path
 
 
 def run_step(label: str, script_rel: str, env: dict) -> None:
@@ -84,9 +86,16 @@ def main():
         ]
     steps.append(("7/7 Validate Gold & Models", "src/models/validate_gold.py"))
 
+    bronze_dir = env.get("BRONZE_DIR", os.path.join(PROJECT_ROOT, "data", "raw"))
+    env["PIPELINE_LOCK_HELD"] = "1"
     t_start = time.perf_counter()
-    for label, script_rel in steps:
-        run_step(label, script_rel, env=env)
+    try:
+        with acquire_pipeline_lock(default_lock_path(bronze_dir), owner="run_pipeline"):
+            for label, script_rel in steps:
+                run_step(label, script_rel, env=env)
+    except PipelineLockBusyError as exc:
+        print(f"[PIPELINE LOCK BUSY] {exc}", file=sys.stderr, flush=True)
+        sys.exit(2)
 
     total_sec = round(time.perf_counter() - t_start, 2)
     print(f"\n{'=' * 72}\nALL PIPELINE STEPS SUCCEEDED in {total_sec}s.\n{'=' * 72}", flush=True)

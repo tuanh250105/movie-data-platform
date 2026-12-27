@@ -1,25 +1,28 @@
-# Production Caddyfile — automatic HTTPS via Let's Encrypt when DOMAIN is set.
-# For local testing without a public domain, set CADDY_DOMAIN=:80.
+# Production Caddyfile — automatic HTTPS via Let's Encrypt when CADDY_DOMAIN is a real domain.
+# For local testing without a public domain, set CADDY_DOMAIN=:80 (or localhost).
 {$CADDY_DOMAIN::80} {
-    encode gzip zstd
+	encode gzip zstd
 
-    header {
-        X-Content-Type-Options "nosniff"
-        X-Frame-Options "SAMEORIGIN"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        -Server
-    }
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
 
-    # Never expose internal admin hot-reload endpoint to external Internet traffic
-    handle /api/admin/* {
-        respond "Forbidden" 403
-    }
+	@https protocol https
+	header @https >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
-    reverse_proxy movie-serving-api:5000 {
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-        health_uri /api/health
-        health_interval 30s
-        health_timeout 5s
-    }
+	# Block external access to /api/admin/* (case-insensitive, after Caddy path/percent normalization)
+	@admin path_regexp (?i)^/api/admin(/|$)
+	handle @admin {
+		respond "Forbidden" 403
+	}
+
+	reverse_proxy movie-serving-api:5000 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
+	}
 }

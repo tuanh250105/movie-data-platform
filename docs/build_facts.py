@@ -85,6 +85,9 @@ def build_facts() -> dict:
     dense_nn_b = n_movies * n_movies * 8
 
     df_gold = pd.read_parquet(os.path.join(PROJECT_ROOT, "data", "gold", "gold_movies_features.parquet"))
+    df_bronze_mm = pd.read_parquet(os.path.join(PROJECT_ROOT, "data", "raw", "movies_metadata.parquet"), columns=["id", "media_type"])
+    mt_vc = df_bronze_mm["media_type"].fillna("unknown").value_counts().to_dict()
+    media_type_counts = {"movie": int(mt_vc.get("movie", 0)), "tv": int(mt_vc.get("tv", 0))}
     title_counts = df_gold["title"].fillna("").astype(str).str.strip().value_counts()
     dup_titles = title_counts[title_counts > 1]
     title_counts_ci = df_gold["title"].fillna("").astype(str).str.strip().str.lower().value_counts()
@@ -130,6 +133,7 @@ def build_facts() -> dict:
             "total_tables": bronze["total_tables"],
             "total_records": bronze["total_records_ingested"],
             "movies_count": bronze_tables["movies_metadata"]["row_count"],
+            "media_type_counts": media_type_counts,
             "reviews_count": bronze_tables["reviews"]["row_count"],
             "total_csv_kb": bronze_csv_kb,
             "total_parquet_kb": bronze_pq_kb,
@@ -278,6 +282,26 @@ def build_facts() -> dict:
             "duckdb_delta_benchmark": duckdb_bench,
             "movielens_eval": {
                 "dataset": recsys_eval["dataset"],
+                "canonical_source": {
+                    "note": "Single canonical CI source per model so NDCG CI and HR CI always come from the same bootstrap run.",
+                    "tests/baselines/recsys_eval.json": [
+                        "random",
+                        "most_popular",
+                        "most_popular_train_only",
+                        "tfidf_pure_last_item",
+                        "tfidf_hybrid_090_008_002",
+                        "tfidf_user_profile_pure_cosine",
+                        "tfidf_user_profile_090_008_002",
+                        "tfidf_user_profile_hybrid",
+                        "profile_090_008_002_leak_free",
+                        "profile_hybrid_leak_free",
+                    ],
+                    "tests/baselines/phase10_eval.json": [
+                        "item_knn_last_item",
+                        "item_knn_user_cf",
+                        "profile_tmdb_logvc_bayes",
+                    ],
+                },
                 "coverage": recsys_eval["coverage"],
                 "selected_weights": recsys_eval["validation_weight_tuning"]["selected_weights"],
                 "test_at_10": {

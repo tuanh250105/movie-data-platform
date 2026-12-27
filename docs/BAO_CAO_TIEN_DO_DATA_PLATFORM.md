@@ -4,7 +4,7 @@
 - **Cơ quan:** Trường Đại học Sư phạm Kỹ thuật TP. Hồ Chí Minh — Khoa Công nghệ Thông tin
 - **Bộ phận thực hiện:** Data Engineering & Machine Learning
 - **Tác giả / Kỹ sư chính:** Lê Trần Tuấn Anh (MSSV: 23133003)
-- **Thời điểm báo cáo:** Cập nhật ngày **19/12/2026** *(Đồng bộ tự động từ `docs/facts.json`)*
+- **Thời điểm báo cáo:** Cập nhật ngày **27/12/2026** *(Đồng bộ tự động từ `docs/facts.json`)*
 - **Trạng thái tổng thể:** **COMPLETED (Hoàn thành 100% 4 tầng kỹ thuật + Docker Serving + Kiểm thử)**
 
 ---
@@ -106,7 +106,7 @@ Trọng số V2 (0,90/0,08/0,02) giúp Furies (2022) đứng #1 cho Furie (2019)
 Nhãn cảm xúc suy từ ngưỡng rating >= 6,0 (1.074 review unlabeled); chia train/test theo review chưa nhóm theo movieId; 1.128 phim (7,11%) thiếu keywords; links.csv và ratings.csv là dữ liệu giả lập không dùng ở Silver/Gold.
 
 ### 6.6. Vận hành thời gian thực & hạ tầng mở rộng
-Phim mới từ Fast-Path trả recommendable=false và /api/recommend trả 404 NOT_IN_MODEL_YET (đã kiểm chứng chuyển sang 200 sau refresh_pipeline.py + hot reload với khóa tệp chống ghi chồng); /api/recommend/personal (0,50/0,25/0,25, TMDb Bayesian + log1p(vote_count)) đạt NDCG@10 = 0,0710, tương đương most_popular_train_only (0,0727, không vượt), khác ở độ phủ 5,23% vs 1,10% và đa dạng 0,9332 vs 0,9688 (còn nguy cơ rò rỉ tích lũy); chưa triển khai lọc cộng tác trên dữ liệu người dùng thật; docs/future/spark_session.py chỉ là cấu hình tham khảo; dữ liệu và poster chịu điều khoản TMDb.
+Phim mới từ Fast-Path trả recommendable=false và /api/recommend trả 404 NOT_IN_MODEL_YET (đã kiểm chứng chuyển sang 200 sau refresh_pipeline.py + hot reload với khóa tệp chống ghi chồng); /api/recommend/personal (0,50/0,25/0,25, TMDb Bayesian + log1p(vote_count)) đạt NDCG@10 = 0,0709, tương đương most_popular_train_only (0,0729, không vượt), khác ở độ phủ 5,28% vs 1,10% và đa dạng 0,9332 vs 0,9688 (còn nguy cơ rò rỉ tích lũy); chưa triển khai lọc cộng tác trên dữ liệu người dùng thật; docs/future/spark_session.py chỉ là cấu hình tham khảo; dữ liệu và poster chịu điều khoản TMDb.
 
 ---
 

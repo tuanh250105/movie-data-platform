@@ -100,6 +100,174 @@ class TestDuckDBAndDeltaLake(unittest.TestCase):
             self.assertTrue(pd.isna(df_rev.loc["rev_2002", "rating"]))
             self.assertTrue(os.path.exists(os.path.join(s_dir, "delta", "silver_movies", "_delta_log")))
 
+    def test_cross_media_type_id_conflict_does_not_overwrite(self):
+        """C2 guard: inserting a TV series with the same ID as an existing movie MUST NOT overwrite it."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            delta_root = os.path.join(tmpdir, "delta")
+            conflict_log = os.path.join(tmpdir, "conflicts.jsonl")
+            movie_rows = self._sample_movie(99999, "Original Movie Title", rating=8.5)
+            merge_bronze_rows_to_delta(delta_root, movie_rows, conflict_log_path=conflict_log)
+
+            tv_rows = build_bronze_rows({
+                "id": 99999,
+                "name": "Conflicting TV Series",
+                "original_name": "Conflicting TV Series",
+                "overview": "A TV series colliding with movie ID 99999.",
+                "first_air_date": "2025-01-01",
+                "original_language": "en",
+                "vote_average": 9.0,
+                "vote_count": 500,
+                "popularity": 50.0,
+                "genres": [{"id": 18, "name": "Drama"}],
+                "credits": {"cast": [], "crew": []},
+                "keywords": {"results": []},
+                "reviews": {"results": []},
+            }, media_type="tv")
+
+            merge_bronze_rows_to_delta(delta_root, tv_rows, conflict_log_path=conflict_log)
+
+            df_latest = read_delta_version(os.path.join(delta_root, "movies_metadata"))
+            self.assertEqual(len(df_latest), 1)
+            self.assertEqual(df_latest.iloc[0]["media_type"], "movie")
+            self.assertEqual(df_latest.iloc[0]["title"], "Original Movie Title")
+            self.assertTrue(os.path.isfile(conflict_log))
+            with open(conflict_log, encoding="utf-8") as cf:
+                recs = [json.loads(line) for line in cf if line.strip()]
+            self.assertEqual(len(recs), 1)
+            self.assertEqual(recs[0]["id"], "99999")
+            self.assertEqual(recs[0]["existing_media_type"], "movie")
+            self.assertEqual(recs[0]["incoming_media_type"], "tv")
+
+    def test_tmdb_crawler_cross_media_type_conflict_guard(self):
+        """D5 guard: tmdb_crawler detects and logs cross-media_type id collisions without overwriting."""
+        import tmdb_crawler
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = os.path.join(tmpdir, "movies_metadata.csv")
+            conflict_log = os.path.join(tmpdir, "crawler_conflicts.jsonl")
+            pd.DataFrame([{"id": 99999, "media_type": "movie", "title": "Original Movie"}]).to_csv(
+                csv_path, index=False
+            )
+            mt_map = tmdb_crawler.load_existing_id_media_types(csv_path)
+            self.assertEqual(mt_map, {99999: "movie"})
+
+            self.assertFalse(
+                tmdb_crawler.record_crawler_media_type_conflict(99999, mt_map[99999], "movie", conflict_log)
+            )
+            self.assertTrue(
+                tmdb_crawler.record_crawler_media_type_conflict(99999, mt_map[99999], "tv", conflict_log)
+            )
+            with open(conflict_log, encoding="utf-8") as cf:
+                recs = [json.loads(line) for line in cf if line.strip()]
+            self.assertEqual(len(recs), 1)
+            self.assertEqual(recs[0]["source"], "tmdb_crawler")
+            self.assertEqual(recs[0]["id"], 99999)
+            self.assertEqual(recs[0]["existing_media_type"], "movie")
+            self.assertEqual(recs[0]["incoming_media_type"], "tv")
+
+    def test_on_demand_fast_path_cross_media_type_conflict_guard(self):
+        """D5 guard: on_demand_ingest Fast-Path skips cross-media_type id collision without writing CSV."""
+        from unittest.mock import patch
+        import on_demand_ingest as odi
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orig_raw = odi.RAW_DATA_DIR
+            orig_ids = set(odi._known_ids)
+            orig_mts = dict(odi._known_media_types)
+            try:
+                odi.RAW_DATA_DIR = tmpdir
+                odi._known_ids = {"99999"}
+                odi._known_media_types = {"99999": "tv"}
+
+                fake_search = {"results": [{"id": 99999, "title": "Colliding Movie", "popularity": 10.0}]}
+                fake_details = {
+                    "id": 99999,
+                    "title": "Colliding Movie",
+                    "original_title": "Colliding Movie",
+                    "overview": "A movie colliding with existing TV ID 99999.",
+                    "release_date": "2025-01-01",
+                    "original_language": "en",
+                    "vote_average": 7.5,
+                    "vote_count": 50,
+                    "popularity": 10.0,
+                    "genres": [{"id": 28, "name": "Action"}],
+                    "credits": {"cast": [], "crew": []},
+                    "keywords": {"keywords": []},
+                    "reviews": {"results": []},
+                }
+
+                def _fake_get_tmdb(endpoint, **kwargs):
+                    if endpoint == "/search/movie":
+                        return fake_search
+                    return fake_details
+
+                with patch.object(odi, "get_tmdb", side_effect=_fake_get_tmdb):
+                    res = odi.fetch_and_cache_movie_on_demand("Colliding Movie")
+                self.assertIsNone(res)
+                self.assertFalse(os.path.exists(os.path.join(tmpdir, "movies_metadata.csv")))
+            finally:
+                odi.RAW_DATA_DIR = orig_raw
+                odi._known_ids = orig_ids
+                odi._known_media_types = orig_mts
+
+    def test_refresher_pandas_silver_cross_media_type_conflict_guard(self):
+        """D5 guard: transform_silver.py (refresher --engine pandas path) preserves existing media_type & logs conflict."""
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            b_dir = os.path.join(tmpdir, "raw")
+            s_dir = os.path.join(tmpdir, "silver")
+            os.makedirs(b_dir, exist_ok=True)
+            os.makedirs(s_dir, exist_ok=True)
+            conflict_log = os.path.join(tmpdir, "silver_pandas_conflicts.jsonl")
+
+            movie_rows = self._sample_movie(99999, "Original Movie Title", rating=8.5)
+            tv_rows = build_bronze_rows({
+                "id": 99999,
+                "name": "Conflicting TV Series",
+                "original_name": "Conflicting TV Series",
+                "overview": "A TV series colliding with movie ID 99999.",
+                "first_air_date": "2025-01-01",
+                "original_language": "en",
+                "vote_average": 9.0,
+                "vote_count": 500,
+                "popularity": 50.0,
+                "genres": [{"id": 18, "name": "Drama"}],
+                "credits": {"cast": [], "crew": []},
+                "keywords": {"results": []},
+                "reviews": {"results": []},
+            }, media_type="tv")
+
+            for tbl in ("movies_metadata", "credits", "keywords", "reviews"):
+                combined = movie_rows[tbl] + tv_rows[tbl]
+                pd.DataFrame(combined).to_csv(os.path.join(b_dir, f"{tbl}.csv"), index=False)
+
+            env = os.environ.copy()
+            env["BRONZE_DIR"] = b_dir
+            env["SILVER_DIR"] = s_dir
+            env["MEDIA_TYPE_CONFLICTS_LOG"] = conflict_log
+            proc = subprocess.run(
+                [sys.executable, os.path.join(PROJECT_ROOT, "src", "pipeline", "transform_silver.py")],
+                cwd=PROJECT_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            df_sm = pd.read_parquet(os.path.join(s_dir, "silver_movies.parquet"))
+            self.assertEqual(len(df_sm), 1)
+            self.assertEqual(df_sm.iloc[0]["media_type"], "movie")
+            self.assertEqual(df_sm.iloc[0]["title"], "Original Movie Title")
+            self.assertTrue(os.path.isfile(conflict_log))
+            with open(conflict_log, encoding="utf-8") as cf:
+                recs = [json.loads(line) for line in cf if line.strip()]
+            self.assertEqual(len(recs), 1)
+            self.assertEqual(recs[0]["source"], "transform_silver_pandas")
+            self.assertEqual(recs[0]["id"], 99999)
+            self.assertEqual(recs[0]["existing_media_type"], "movie")
+            self.assertEqual(recs[0]["incoming_media_type"], "tv")
+
 
 if __name__ == "__main__":
     unittest.main()

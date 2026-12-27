@@ -106,7 +106,43 @@ def transform_silver_layer():
     df_movies["id"] = pd.to_numeric(df_movies["id"], errors="coerce")
     df_movies = df_movies.dropna(subset=["id"]).copy()
     df_movies["id"] = df_movies["id"].astype("Int64")
-    df_movies = df_movies.drop_duplicates(subset=["id"]).copy()
+
+    # Cross-media_type conflict guard (refresher --engine pandas path):
+    # Preserve the first-seen media_type for any duplicate id and log conflicts without overwriting.
+    if "media_type" in df_movies.columns:
+        seen_mt = {}
+        conflicts = []
+        keep_mask = []
+        for idx_row, row in df_movies[["id", "media_type"]].iterrows():
+            rid = int(row["id"])
+            mt = str(row["media_type"]).strip().lower() if pd.notna(row["media_type"]) else ""
+            if rid not in seen_mt:
+                seen_mt[rid] = mt
+                keep_mask.append(True)
+            else:
+                if seen_mt[rid] and mt and seen_mt[rid] != mt:
+                    conflicts.append({
+                        "source": "transform_silver_pandas",
+                        "id": rid,
+                        "existing_media_type": seen_mt[rid],
+                        "incoming_media_type": mt,
+                    })
+                    print(
+                        f"[Silver Pandas Guard] WARNING: Cross-media_type conflict on id={rid} "
+                        f"(existing={seen_mt[rid]}, incoming={mt}); preserving existing record.",
+                        flush=True,
+                    )
+                keep_mask.append(False)
+        if conflicts:
+            conflict_log = os.getenv("MEDIA_TYPE_CONFLICTS_LOG", "")
+            if conflict_log:
+                os.makedirs(os.path.dirname(os.path.abspath(conflict_log)), exist_ok=True)
+                with open(conflict_log, "a", encoding="utf-8") as cf:
+                    for item in conflicts:
+                        cf.write(json.dumps(item, ensure_ascii=False) + "\n")
+        df_movies = df_movies.loc[keep_mask].copy()
+    else:
+        df_movies = df_movies.drop_duplicates(subset=["id"]).copy()
 
     if len(df_movies) == 0:
         raise ValueError("silver_movies is empty after cleaning!")

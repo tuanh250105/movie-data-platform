@@ -24,6 +24,9 @@ models/versions/
 models/refresh_status.json
 backups/
 
+# Thesis drafts & defense slides (kept local, excluded from repo)
+docs/thesis/
+
 # Logs & OS files
 *.log
 .DS_Store

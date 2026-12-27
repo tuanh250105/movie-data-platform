@@ -1,34 +1,104 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Notice — Movie Lakehouse Platform</title>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f1f5f9; max-width: 760px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.6; }
-    a { color: #38bdf8; }
-    h1, h2 { color: #38bdf8; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.25rem; margin: 1rem 0; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chính sách Quyền riêng tư — Kho Phim Lakehouse</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
-  <h1>Privacy Notice</h1>
-  <div class="card">
-    <h2>1. Anonymous Cookie Identifier Only (No PII)</h2>
-    <p>This application assigns a random anonymous UUID stored in an <code>HttpOnly</code>, <code>SameSite=Lax</code> browser cookie (<code>ml_uid</code>). We do <strong>not</strong> collect your name, email, password, or any personally identifiable information.</p>
+  <a class="skip-link" href="#main-content">Chuyển tới nội dung chính</a>
+
+  <header id="site-header" class="site-header">
+    <div class="container header-inner">
+      <div class="header-top">
+        <a class="brand" href="/">
+          <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <path d="M7 4v16M17 4v16M2 12h20"></path>
+          </svg>
+          <span>Kho Phim Lakehouse</span>
+        </a>
+        <div class="header-actions">
+          <a class="btn btn-sm" href="/">Trang chính</a>
+          <button id="theme-toggle" class="btn btn-sm" type="button" aria-pressed="false">Giao diện sáng</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="site-main">
+    <div class="container prose">
+      <div>
+        <h1 class="panel-title">Chính sách Quyền riêng tư &amp; Giấy phép Dữ liệu</h1>
+        <p class="panel-subtitle">Hệ thống được thiết kế theo nguyên tắc thu thập tối thiểu: bạn có thể tìm phim và lưu danh sách mà không cần đăng ký tài khoản.</p>
+      </div>
+
+      <section class="prose-card" aria-labelledby="sec-user-data">
+        <h2 id="sec-user-data">1. Chúng tôi lưu gì khi bạn sử dụng trang?</h2>
+        <ul>
+          <li><strong>Cookie phiên ẩn danh (<code>ml_uid</code>):</strong> Khi bạn mở mục "Dành cho bạn", "Xem sau" hoặc bấm Thích/Xem sau lần đầu, máy chủ cấp một mã ngẫu nhiên lưu trong cookie trình duyệt. Hệ thống không yêu cầu và không lưu họ tên, email, mật khẩu hay số điện thoại.</li>
+          <li><strong>Danh sách tương tác của riêng bạn:</strong> Chỉ lưu mã các phim bạn đã bấm Thích, Không thích, Xem sau và lượt hiển thị gợi ý để cải thiện danh sách gợi ý.</li>
+          <li><strong>Thời hạn lưu giữ:</strong> Dữ liệu của phiên không hoạt động sẽ tự động được dọn sạch sau <strong>365 ngày</strong>, hoặc bạn có thể xóa ngay bên dưới.</li>
+          <li><strong>Địa chỉ IP và giới hạn tốc độ:</strong> Địa chỉ IP chỉ được giữ tạm trong bộ nhớ RAM của máy chủ để chống gửi yêu cầu quá nhanh (rate limiting), không lưu vào cơ sở dữ liệu người dùng.</li>
+        </ul>
+
+        <details class="tech-details">
+          <summary>Chi tiết kỹ thuật dành cho quản trị &amp; kiểm toán</summary>
+          <p>Cookie <code>ml_uid</code> là chuỗi UUIDv4 đặt cờ <code>HttpOnly</code>, <code>SameSite=Lax</code> và tự bật <code>Secure</code> khi chạy qua HTTPS. Các endpoint ghi (<code>POST /api/feedback</code>, <code>POST /api/watchlist</code>, <code>POST /api/impressions</code>, <code>DELETE /api/user/me</code>) kiểm tra header <code>Origin</code>/<code>Referer</code> chống CSRF (trả 403 nếu sai nguồn). Dữ liệu lưu trong 4 bảng SQLite (<code>users</code>, <code>feedback</code>, <code>watchlist</code>, <code>impressions</code>) với xóa tầng <code>ON DELETE CASCADE</code>.</p>
+        </details>
+      </section>
+
+      <section class="prose-card" aria-labelledby="sec-network">
+        <h2 id="sec-network">2. Kết nối bên ngoài &amp; Nhật ký máy chủ</h2>
+        <ul>
+          <li><strong>Áp phích phim từ TMDb:</strong> Hình ảnh áp phích được trình duyệt tải trực tiếp từ máy chủ <code>image.tmdb.org</code> (với <code>referrerpolicy="no-referrer"</code>). Do đó địa chỉ IP trình duyệt của bạn sẽ kết nối tới máy chủ/CDN của TMDb khi tải ảnh.</li>
+          <li><strong>Nhật ký ứng dụng và proxy:</strong> Máy chủ proxy (như Caddy) có thể ghi nhận nhật ký truy cập HTTP cơ bản phục vụ vận hành và bảo mật; nhật ký ứng dụng tự động che khóa API bí mật trước khi ghi.</li>
+        </ul>
+      </section>
+
+      <section class="prose-card" aria-labelledby="sec-license">
+        <h2 id="sec-license">3. Giấy phép mã nguồn &amp; Dữ liệu bên thứ ba</h2>
+        <ul>
+          <li><strong>Mã nguồn dự án:</strong> Phát hành theo giấy phép <strong>MIT</strong> (xem tệp <code>LICENSE</code> tại thư mục gốc kho mã nguồn) - chỉ áp dụng cho mã nguồn.</li>
+          <li><strong>TMDb API:</strong> Siêu dữ liệu phim, bài đánh giá và áp phích thuộc quyền sở hữu của The Movie Database (TMDb).</li>
+          <li><strong>MovieLens (ml-latest-small):</strong> Thuộc bản quyền GroupLens Research, chỉ dùng cho đánh giá ngoại tuyến phục vụ nghiên cứu, không phân phối lại trong sản phẩm.</li>
+        </ul>
+      </section>
+
+      <section class="prose-card danger-zone" aria-labelledby="sec-delete">
+        <h2 id="sec-delete">4. Quyền tự xóa dữ liệu của bạn</h2>
+        <p>Bạn có thể xóa vĩnh viễn toàn bộ danh sách Thích, Không thích, Xem sau và hủy cookie <code>ml_uid</code> ngay lập tức.</p>
+        <div id="delete-status" class="status-banner hidden" role="status" aria-live="polite"></div>
+        <button id="open-delete-modal" class="btn btn-danger" type="button">Xóa dữ liệu của tôi</button>
+      </section>
+    </div>
+  </main>
+
+  <div id="confirm-backdrop" class="backdrop hidden" aria-hidden="true"></div>
+  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-header">
+      <h2 id="confirm-title" class="modal-title">Xác nhận xóa toàn bộ dữ liệu</h2>
+      <button id="close-delete-modal" class="btn btn-sm" type="button" aria-label="Đóng hộp thoại">Đóng</button>
+    </div>
+    <div class="modal-body">
+      <p>Thao tác này sẽ xóa toàn bộ danh sách Thích, Không thích và Xem sau gắn với phiên hiện tại và không thể hoàn tác. Bạn có chắc chắn muốn tiếp tục?</p>
+    </div>
+    <div class="modal-footer">
+      <button id="cancel-delete-btn" class="btn" type="button">Hủy</button>
+      <button id="confirm-delete-btn" class="btn btn-danger" type="button">Xóa vĩnh viễn</button>
+    </div>
   </div>
-  <div class="card">
-    <h2>2. Data Stored</h2>
-    <ul>
-      <li>Movie likes and dislikes (used to compute your hybrid personal recommendations).</li>
-      <li>Your saved watchlist movie IDs.</li>
-      <li>Anonymous click/impression logs for offline recommendation evaluation.</li>
-    </ul>
-  </div>
-  <div class="card">
-    <h2>3. Delete Your Data Anytime</h2>
-    <p>You can erase all data associated with your anonymous cookie at any time by clicking <strong>"Delete My Data"</strong> on the home page or sending <code>DELETE /api/user/me</code>. Deletion cascades immediately across all tables and clears the cookie.</p>
-  </div>
-  <p><a href="/">&larr; Back to Movie Lakehouse Platform</a></p>
+
+  <footer id="site-footer" class="site-footer">
+    <div class="container footer-inner">
+      <p id="tmdb-attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    </div>
+  </footer>
+
+  <script src="/static/js/i18n.js" defer></script>
+  <script src="/static/js/api.js" defer></script>
+  <script src="/static/js/privacy.js" defer></script>
 </body>
 </html>

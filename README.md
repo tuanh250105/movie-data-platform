@@ -21,7 +21,7 @@
 
 ## 1. Tổng quan dự án
 
-**Movie and TV Show Data Lakehouse Platform** là hệ thống kỹ thuật dữ liệu và học máy hoàn chỉnh theo kiến trúc **Medallion Lakehouse (Bronze → Silver → Gold)**, thu thập dữ liệu điện ảnh thực tế từ TMDb REST API và triển khai hai mô hình học máy thời gian thực (Gợi ý phim theo nội dung + Phân loại cảm xúc bài đánh giá) qua REST API Flask/Gunicorn đóng gói Docker kèm giao diện Web tĩnh tại `/`.
+**Movie and TV Show Data Lakehouse Platform** là hệ thống kỹ thuật dữ liệu và học máy hoàn chỉnh theo kiến trúc **Medallion Lakehouse (Bronze → Silver → Gold)** trên **15.871 tác phẩm (15.421 phim điện ảnh, 450 phim bộ TV)** thu thập từ TMDb REST API (hỗ trợ DuckDB + Delta Lake và Pandas), triển khai hai mô hình học máy thời gian thực qua REST API Flask/Gunicorn + SQLite ẩn danh đóng gói Docker kèm Caddy HTTPS, dịch vụ làm mới `refresher` và giao diện Web tĩnh CSP-nghiêm ngặt tại `/`.
 
 ---
 
@@ -109,7 +109,7 @@ flowchart TD
 
 <!-- AUTO:BEGIN README_V2_HIGHLIGHTS -->
 - **Nền tảng DuckDB + Delta Lake (`--engine duckdb`)**: Benchmark xen kẽ 5 lần cùng phiên (15.871 phim + 14.618 review): Pandas trung vị **8,61 s** (`5,77–11,56 s`), DuckDB không Delta **9,21 s** (`6,89–11,07 s`), DuckDB + Delta **12,69 s** (`7,70–14,35 s`); giữ **100% parity** (`MD5 metadata_soup = e021bec75356abe06a0aa74b942d6448`). Các khoảng min–max giữa Pandas và DuckDB không Delta chồng nhau nên **không phân biệt được tốc độ**, còn Delta có xu hướng chậm hơn. DuckDB/Delta được chọn vì **SQL (34/42 cột Silver = 81,0% SQL thuần; 8/42 cột = 19,0% UDF Python phẳng hóa JSON), ACID `MERGE` và Time Travel (không cần JVM)** — không vì nhanh hơn. `duckdb`/`deltalake` chỉ nằm trong `requirements.txt`, không đưa vào ảnh Docker phục vụ.
-- **Đánh giá Ngoại tuyến MovieLens (`ml-latest-small`, 600 user, 60/20/20 theo thời gian)**: Khớp **5.005/9.724** phim (51,47%) và **82.247/100.836** lượt đánh giá (81,57%). Hai baseline phổ biến: `most_popular` (theo `vote_count` TMDb, NDCG@10 `0,0392`) và `most_popular_train_only` (đếm lượt đánh giá tập train, không rò rỉ, NDCG@10 `0,0727`, độ phủ `1,10%`). Mốc tham chiếu lọc cộng tác `item_knn_user_cf` đạt **0,0870** (gấp ~3× TF-IDF thuần `0,0292`, nhưng không khác bản lai không rò rỉ `0,0841` có ý nghĩa). Tách trọng số theo bài toán: `/api/recommend/<id>` giữ **`0,90 / 0,08 / 0,02`** (phim tương tự); `/api/recommend/personal` dùng **`0,50 / 0,25 / 0,25`** (TMDb Bayesian + `log1p(vote_count)`, đạt NDCG@10 `0,0710`, **tương đương** `most_popular_train_only` về độ chính xác, độ phủ `5,23%`, đa dạng `0,9332`, có ghi chú nguy cơ rò rỉ tích lũy — xem [docs/LIMITATIONS.md](docs/LIMITATIONS.md)).
+- **Đánh giá Ngoại tuyến MovieLens (`ml-latest-small`, 600 user, 60/20/20 theo thời gian)**: Khớp **4.985/9.724** phim (51,26%) và **82.166/100.836** lượt đánh giá (81,48%). Hai baseline phổ biến: `most_popular` (theo `vote_count` TMDb, NDCG@10 `0,0392`) và `most_popular_train_only` (đếm lượt đánh giá tập train, không rò rỉ, NDCG@10 `0,0729`, độ phủ `1,10%`). Mốc tham chiếu lọc cộng tác `item_knn_user_cf` đạt **0,0865** (gấp ~3× TF-IDF thuần `0,0294`, nhưng không khác bản lai không rò rỉ `0,0843` có ý nghĩa). Tách trọng số theo bài toán: `/api/recommend/<id>` giữ **`0,90 / 0,08 / 0,02`** (phim tương tự); `/api/recommend/personal` dùng **`0,50 / 0,25 / 0,25`** (TMDb Bayesian + `log1p(vote_count)`, đạt NDCG@10 `0,0709`, **tương đương** `most_popular_train_only` về độ chính xác, độ phủ `5,28%`, đa dạng `0,9332`, có ghi chú nguy cơ rò rỉ tích lũy — xem [docs/LIMITATIONS.md](docs/LIMITATIONS.md)).
 - **Tài nguyên & Độ trễ Docker v2 (`movie-serving-api:v2`, 923MB, non-root `uid=1000`, đo ở phiên độc lập)**: RAM `docker stats` đạt **223.7MiB / 15.47GiB** lúc chờ và **252.5MiB / 15.47GiB** khi tải liên tục; đề xuất tối thiểu **512 MiB RAM / 1 vCPU**. Đo trong container ở phiên v2: Recommender tính toán **0,74 ms** (p95 1,21 ms), `/api/recommend` HTTP **3,96 ms** (p95 6,55 ms), `/api/search` **5,46 ms**, `/api/sentiment` **2,79 ms** *(lưu ý: hai điều kiện đo độc lập, không phải tăng tốc thuật toán so với v1)*.
 <!-- AUTO:END README_V2_HIGHLIGHTS -->
 
@@ -160,6 +160,9 @@ curl "http://localhost:5000/api/search?q=batman&limit=5"
 # 3. Gợi ý Top-10 theo movieId duy nhất (ví dụ 155 = The Dark Knight)
 curl "http://localhost:5000/api/recommend/155?top_k=10&sort_by=final"
 
+# 3b. Tra cứu lô tối đa 50 phim theo danh sách ID (dùng cho tab Xem sau)
+curl "http://localhost:5000/api/movies?ids=155,567973"
+
 # 4. Phân tích cảm xúc bài đánh giá (có confidence guard & cảnh báo < 10 từ)
 curl -X POST http://localhost:5000/api/sentiment \
   -H "Content-Type: application/json" \
@@ -177,12 +180,12 @@ curl -X POST http://localhost:5000/api/sentiment \
 Chi tiết phân tích định lượng và hướng phát triển xem tại Mục 2.3 của [docs/THIET_KE_KY_THUAT_KHOA_LUAN.md](docs/THIET_KE_KY_THUAT_KHOA_LUAN.md):
 - **Ngữ nghĩa tuyến tính Sentiment**: Dù Biến thể B cải thiện rõ trên CV 5×3 (`Macro F1 0,8042`, `ROC-AUC 0,9086`), mô hình TF-IDF + Logistic Regression vẫn đạt `3/7` trên kịch bản khó và `7/20` trên bộ câu phủ định ngắn (chuyển lỗi từ câu phủ định âm sang câu phủ định dương), chưa xử lý tốt mỉa mai ẩn dụ và phủ định khoảng cách xa.
 - **Chất lượng dữ liệu & nhãn**: Nhãn cảm xúc suy từ ngưỡng `rating >= 6,0` (còn 1.074 review thiếu điểm `unlabeled`), chia train/test theo review chưa nhóm theo phim, ~7,11% phim thiếu `keywords_clean`, `links.csv`/`ratings.csv` là dữ liệu giả lập không dùng ở Silver/Gold.
-- **Gợi ý nội dung & cá nhân hóa lai**: `/api/recommend/<id>` (`0,90/0,08/0,02`) gặp hiện tượng mù tông màu (*Interstellar* → *Holiday on Mars*, *Inception* → phim hoạt hình về giấc mơ) và `popularity/100` bão hòa ở 136 phim; `/api/recommend/personal` (`0,50/0,25/0,25`, TMDb Bayesian + `log1p(vote_count)`) đạt `NDCG@10 = 0,0710`, **tương đương** `most_popular_train_only` (`0,0727`) chứ không vượt (khác ở độ phủ `5,23%` vs `1,10%`, đa dạng `0,9332` vs `0,9688`, còn nguy cơ rò rỉ tích lũy từ `vote_count`). Chưa triển khai lọc cộng tác trên dữ liệu người dùng thật; phim mới từ Fast-Path trả `NOT_IN_MODEL_YET` cho đến lần chạy `refresh_pipeline.py` + hot reload kế tiếp.
+- **Gợi ý nội dung & cá nhân hóa lai**: `/api/recommend/<id>` (`0,90/0,08/0,02`) gặp hiện tượng mù tông màu (*Interstellar* → *Holiday on Mars*, *Inception* → phim hoạt hình về giấc mơ) và `popularity/100` bão hòa ở 136 phim; `/api/recommend/personal` (`0,50/0,25/0,25`, TMDb Bayesian + `log1p(vote_count)`) đạt `NDCG@10 = 0,0709`, **tương đương** `most_popular_train_only` (`0,0729`) chứ không vượt (khác ở độ phủ `5,28%` vs `1,10%`, đa dạng `0,9332` vs `0,9688`, còn nguy cơ rò rỉ tích lũy từ `vote_count`). Chưa triển khai lọc cộng tác trên dữ liệu người dùng thật; phim mới từ Fast-Path trả `NOT_IN_MODEL_YET` cho đến lần chạy `refresh_pipeline.py` + hot reload kế tiếp.
 - **Hạ tầng cục bộ**: `docs/future/spark_session.py` chỉ là cấu hình tham khảo cho cụm lớn, không import vào luồng chính.
 - **Tài liệu chuyên sâu v2**:
   - [docs/LIMITATIONS.md](docs/LIMITATIONS.md) — Danh sách đầy đủ hạn chế định lượng (phủ định 7/20, định nghĩa đếm trùng tựa đề 520/1.105, MovieLens intersection bias, chưa dùng lọc cộng tác).
   - [docs/DEPLOY.md](docs/DEPLOY.md) — Hướng dẫn triển khai Production (`docker-compose.prod.yml` + Caddy HTTPS), đo RAM/CPU `docker stats` và sao lưu/khôi phục.
-  - [docs/PRIVACY.md](docs/PRIVACY.md) — Chính sách quyền riêng tư Zero-PII (cookie `ml_uid`, `DELETE /api/user/me`), giấy phép TMDb & MovieLens.
+  - [docs/PRIVACY.md](docs/PRIVACY.md) — Chính sách quyền riêng tư dùng định danh giả danh (pseudonymous) qua cookie `ml_uid` và `DELETE /api/user/me`, giấy phép TMDb & MovieLens.
   - [docs/powerbi.md](docs/powerbi.md) — Hướng dẫn kết nối Power BI Desktop vào tầng Silver Parquet.
   - [docs/movielens_license_and_eval.md](docs/movielens_license_and_eval.md) & [docs/delta_time_travel_demo.md](docs/delta_time_travel_demo.md).
 
@@ -221,12 +224,15 @@ Chi tiết phân tích định lượng và hướng phát triển xem tại M�
 │   ├── pipeline/                       # __init__, transform_silver, validate_silver, build_gold, spark_session
 │   ├── models/                         # __init__, train_recommendation, train_sentiment, evaluate_sentiment_cv, validate_gold
 │   └── serving/                        # __init__, app.py, static/index.html
-├── tests/
+├── tests/                              # Tổng cộng 50 unit tests (chạy bằng python -m unittest discover -s tests -v)
 │   ├── test_api.py                     # 11 test Flask test_client (mock TMDb, 0 ghi data/)
 │   ├── test_bronze_schema.py           # 4 test Bronze->Silver->Sentiment sandbox E2E
+│   ├── test_duckdb_delta.py            # 6 test DuckDB/Delta parity, Time Travel & cross-media_type guards
+│   ├── test_ui_and_csp.py              # 16 test Web UI tĩnh, CSP/HSTS/X-Frame-Options, /api/movies, E1/E3/E4/E9
+│   ├── test_v2_features.py             # 13 test user_store, personal hybrid, CSRF, rate limit, lock, backup/restore
 │   ├── negation_suite_20.json          # Bộ 20 câu phủ định đơn giản
 │   ├── sentiment_scenarios.json        # 7 kịch bản cảm xúc mốc
-│   └── baselines/                      # Các file mốc JSON (CV 5x3, độ trễ, split IDs, parity)
+│   └── baselines/                      # Các file mốc JSON (CV 5x3, độ trễ, split IDs, parity, MovieLens)
 └── tools/
     ├── benchmark_api.py                # Script đo độ trễ HTTP 100 lần sau 5 warmup
     └── create_sample_dataset.py        # Script tạo bộ dữ liệu mẫu ~500 phim giữ parity 6 bảng

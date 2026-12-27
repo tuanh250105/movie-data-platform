@@ -21,7 +21,7 @@ Sau khi chạy `python run_pipeline.py --engine duckdb` (hoặc `--engine pandas
 
 ## 2. Các bước kết nối trong Power BI Desktop
 
-1. Mở **Power BI Desktop** → chọn **Get Data → More… → Parquet** (hoặc **File → Folder** trỏ tới `C:\Project\data-platform\data\silver\` và lọc đuôi `.parquet`).
+1. Mở **Power BI Desktop** → chọn **Get Data → More… → Parquet** (hoặc **File → Folder** trỏ tới `<PROJECT_ROOT>/data/silver/` và lọc đuôi `.parquet`).
 2. Nạp lần lượt 4 tệp: `silver_movies.parquet`, `silver_credits.parquet`, `silver_keywords.parquet`, `silver_reviews.parquet`.
 3. Vào tab **Model view** để thiết lập quan hệ:
    - `silver_movies[id]` `1 : 1` `silver_credits[id]`

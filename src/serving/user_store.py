@@ -13,6 +13,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterator, List
 
 
@@ -49,7 +50,8 @@ class UserStore:
                 """
                 CREATE TABLE IF NOT EXISTS users (
                     user_id TEXT PRIMARY KEY,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    last_seen_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS feedback (
                     user_id TEXT NOT NULL,
@@ -78,13 +80,63 @@ class UserStore:
                 CREATE INDEX IF NOT EXISTS idx_impressions_user ON impressions(user_id);
                 """
             )
+            # Backfill migration for existing SQLite DBs created before last_seen_at was added
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "last_seen_at" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN last_seen_at TEXT;")
+                conn.execute("UPDATE users SET last_seen_at = created_at WHERE last_seen_at IS NULL;")
+
+    def user_exists(self, user_id: str) -> bool:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT 1 FROM users WHERE user_id = ?", (user_id,)).fetchone()
+            return row is not None
 
     def ensure_user(self, user_id: str) -> None:
+        now = _utc_now()
         with self._lock, self._connect() as conn:
             conn.execute(
-                "INSERT OR IGNORE INTO users (user_id, created_at) VALUES (?, ?)",
-                (user_id, _utc_now()),
+                """
+                INSERT INTO users (user_id, created_at, last_seen_at) VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET last_seen_at = excluded.last_seen_at
+                """,
+                (user_id, now, now),
             )
+
+    def count_feedback(self, user_id: str) -> int:
+        with self._lock, self._connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM feedback WHERE user_id = ?", (user_id,)).fetchone()[0])
+
+    def has_feedback(self, user_id: str, movie_id: int) -> bool:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM feedback WHERE user_id = ? AND movie_id = ?", (user_id, int(movie_id))
+            ).fetchone()
+            return row is not None
+
+    def count_watchlist(self, user_id: str) -> int:
+        with self._lock, self._connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM watchlist WHERE user_id = ?", (user_id,)).fetchone()[0])
+
+    def has_watchlist(self, user_id: str, movie_id: int) -> bool:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM watchlist WHERE user_id = ? AND movie_id = ?", (user_id, int(movie_id))
+            ).fetchone()
+            return row is not None
+
+    def count_impressions(self, user_id: str) -> int:
+        with self._lock, self._connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM impressions WHERE user_id = ?", (user_id,)).fetchone()[0])
+
+    def purge_inactive_users(self, retention_days: int = 365) -> int:
+        """Deletes anonymous users inactive for more than `retention_days` (cascades to all tables)."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=int(retention_days))).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM users WHERE COALESCE(last_seen_at, created_at) < ?",
+                (cutoff,),
+            )
+            return int(cur.rowcount)
 
     def set_feedback(self, user_id: str, movie_id: int, action: str) -> None:
         self.ensure_user(user_id)

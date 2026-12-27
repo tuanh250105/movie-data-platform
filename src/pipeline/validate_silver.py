@@ -5,6 +5,7 @@ Validates cleaned Parquet tables in data/silver/ for table presence,
 deduplication, foreign key integrity, quality thresholds, and outputs silver_manifest.json.
 """
 
+import argparse
 import os
 import sys
 import json
@@ -18,9 +19,23 @@ SILVER_DIR = os.getenv("SILVER_DIR", os.path.join(PROJECT_ROOT, "data", "silver"
 MANIFEST_PATH = os.path.join(SILVER_DIR, "silver_manifest.json")
 
 
-def validate_silver_layer() -> Dict[str, Any]:
+def validate_silver_layer(bronze_dir: str = None, silver_dir: str = None, write_manifest: bool = None) -> Dict[str, Any]:
+    global BRONZE_DIR, SILVER_DIR, MANIFEST_PATH
+    if bronze_dir:
+        BRONZE_DIR = os.path.abspath(bronze_dir)
+    if silver_dir:
+        SILVER_DIR = os.path.abspath(silver_dir)
+    MANIFEST_PATH = os.path.join(SILVER_DIR, "silver_manifest.json")
+    if write_manifest is None:
+        w_env = os.getenv("SILVER_MANIFEST_WRITE", os.getenv("MANIFEST_WRITE", "1")).strip().lower()
+        write_manifest = w_env not in ("0", "false", "no")
+
     print("Inspecting and validating Silver Layer data storage...\n")
-    os.makedirs(SILVER_DIR, exist_ok=True)
+    if write_manifest:
+        os.makedirs(SILVER_DIR, exist_ok=True)
+    elif not os.path.isdir(SILVER_DIR):
+        print(f"[Validation Error] Silver directory does not exist: {SILVER_DIR}")
+        sys.exit(1)
 
     tables = [
         ("silver_movies", "silver_movies.parquet"),
@@ -411,12 +426,14 @@ def validate_silver_layer() -> Dict[str, Any]:
         "tables": table_records,
     }
 
-    tmp_manifest = f"{MANIFEST_PATH}.tmp"
-    with open(tmp_manifest, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
-    os.replace(tmp_manifest, MANIFEST_PATH)
-
-    print(f"\nSilver Layer Manifest saved to: {MANIFEST_PATH} [Status: {status}]")
+    if write_manifest:
+        tmp_manifest = f"{MANIFEST_PATH}.tmp"
+        with open(tmp_manifest, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_manifest, MANIFEST_PATH)
+        print(f"\nSilver Layer Manifest saved to: {MANIFEST_PATH} [Status: {status}]")
+    else:
+        print(f"\nSilver Layer Manifest write skipped (read-only mode) [Status: {status}]")
 
     if status == "FAILED":
         print(f"Silver Layer Validation FAILED with {len(errors)} error(s).")
@@ -426,4 +443,11 @@ def validate_silver_layer() -> Dict[str, Any]:
 
 
 if __name__ == "__main__":
-    validate_silver_layer()
+    parser = argparse.ArgumentParser(description="Validate Silver Layer tables and write silver_manifest.json.")
+    parser.add_argument("--sandbox-dir", type=str, default="", help="Optional sandbox root containing raw/ and silver/.")
+    parser.add_argument("--no-write", action="store_true", help="Read-only validation (do not write manifest).")
+    args = parser.parse_args()
+    b_dir = os.path.join(os.path.abspath(args.sandbox_dir), "raw") if args.sandbox_dir else None
+    s_dir = os.path.join(os.path.abspath(args.sandbox_dir), "silver") if args.sandbox_dir else None
+    w_flag = False if args.no_write else None
+    validate_silver_layer(bronze_dir=b_dir, silver_dir=s_dir, write_manifest=w_flag)

@@ -1,8 +1,10 @@
-# Production Docker Compose: Flask/Gunicorn API (non-root) + Caddy HTTPS reverse proxy
+# Production Docker Compose: Flask/Gunicorn API (non-root) + Caddy HTTPS reverse proxy + Refresher
 # Usage:
-#   CADDY_DOMAIN=movies.example.com docker compose -f docker-compose.prod.yml up -d --build
+#   CADDY_DOMAIN=movies.example.com ADMIN_RELOAD_TOKEN=<secret> docker compose -f docker-compose.prod.yml up -d --build
+# Run scheduled refresh (shares prod_models + data volumes & internal reload network):
+#   docker compose -f docker-compose.prod.yml run --rm refresher --engine pandas --crawl-target 5
 # Local HTTP test:
-#   CADDY_DOMAIN=:80 docker compose -f docker-compose.prod.yml up -d --build
+#   CADDY_DOMAIN=:80 ADMIN_RELOAD_TOKEN=localtest docker compose -f docker-compose.prod.yml up -d --build
 
 services:
   movie-serving-api:
@@ -12,21 +14,28 @@ services:
     container_name: movie-serving-api-prod
     expose:
       - "5000"
-    env_file:
-      - path: .env
-        required: false
     environment:
       - API_HOST=0.0.0.0
       - API_PORT=5000
+      - APP_VERSION=${APP_VERSION:-v2.0}
       - FAST_PATH_ALLOW_WRITE=${FAST_PATH_ALLOW_WRITE:-false}
       - USER_DB_PATH=/app/data/user/users.db
       - ADMIN_RELOAD_TOKEN=${ADMIN_RELOAD_TOKEN:-}
       - TRUSTED_PROXY_COUNT=1
       - FORCE_SECURE_COOKIE=${FORCE_SECURE_COOKIE:-false}
+      - ENABLE_CSP_HEADER=${ENABLE_CSP_HEADER:-true}
       - CORS_ORIGINS=${CORS_ORIGINS:-}
+      - API_READ_RATE_LIMIT_PER_MIN=${API_READ_RATE_LIMIT_PER_MIN:-120}
+      - API_WRITE_RATE_LIMIT_PER_MIN=${API_WRITE_RATE_LIMIT_PER_MIN:-30}
+      - API_NEW_USERS_PER_IP_PER_HOUR=${API_NEW_USERS_PER_IP_PER_HOUR:-60}
+      - USER_MAX_FEEDBACK=${USER_MAX_FEEDBACK:-200}
+      - USER_MAX_WATCHLIST=${USER_MAX_WATCHLIST:-200}
+      - USER_MAX_IMPRESSIONS=${USER_MAX_IMPRESSIONS:-1000}
+      - USER_RETENTION_DAYS=${USER_RETENTION_DAYS:-365}
     volumes:
       - prod_user_data:/app/data/user
-      - prod_models:/app/models
+      - prod_models:/app/models:ro
+      - prod_gold_data:/app/data/gold:ro
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -35,6 +44,29 @@ services:
         limits:
           memory: 512M
           cpus: "1.0"
+
+  refresher:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["refresh"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - BRONZE_DIR=/app/data/raw
+      - SILVER_DIR=/app/data/silver
+      - GOLD_DIR=/app/data/gold
+      - MODELS_DIR=/app/models
+      - ADMIN_RELOAD_TOKEN=${ADMIN_RELOAD_TOKEN:-}
+    volumes:
+      - prod_bronze_data:/app/data/raw
+      - prod_silver_data:/app/data/silver
+      - prod_gold_data:/app/data/gold
+      - prod_models:/app/models
+    entrypoint: ["python", "src/pipeline/refresh_pipeline.py", "--reload-url", "http://movie-serving-api:5000/api/admin/reload"]
+    security_opt:
+      - no-new-privileges:true
 
   caddy:
     image: caddy:2-alpine
@@ -56,5 +88,8 @@ services:
 volumes:
   prod_user_data:
   prod_models:
+  prod_bronze_data:
+  prod_silver_data:
+  prod_gold_data:
   caddy_data:
   caddy_config:
