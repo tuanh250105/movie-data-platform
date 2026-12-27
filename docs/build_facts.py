@@ -85,6 +85,9 @@ def build_facts() -> dict:
     dense_nn_b = n_movies * n_movies * 8
 
     df_gold = pd.read_parquet(os.path.join(PROJECT_ROOT, "data", "gold", "gold_movies_features.parquet"))
+    df_bronze_mm = pd.read_parquet(os.path.join(PROJECT_ROOT, "data", "raw", "movies_metadata.parquet"), columns=["id", "media_type"])
+    mt_vc = df_bronze_mm["media_type"].fillna("unknown").value_counts().to_dict()
+    media_type_counts = {"movie": int(mt_vc.get("movie", 0)), "tv": int(mt_vc.get("tv", 0))}
     title_counts = df_gold["title"].fillna("").astype(str).str.strip().value_counts()
     dup_titles = title_counts[title_counts > 1]
     title_counts_ci = df_gold["title"].fillna("").astype(str).str.strip().str.lower().value_counts()
@@ -130,6 +133,7 @@ def build_facts() -> dict:
             "total_tables": bronze["total_tables"],
             "total_records": bronze["total_records_ingested"],
             "movies_count": bronze_tables["movies_metadata"]["row_count"],
+            "media_type_counts": media_type_counts,
             "reviews_count": bronze_tables["reviews"]["row_count"],
             "total_csv_kb": bronze_csv_kb,
             "total_parquet_kb": bronze_pq_kb,

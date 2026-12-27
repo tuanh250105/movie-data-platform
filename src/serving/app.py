@@ -563,6 +563,11 @@ def serve_privacy():
     return send_from_directory(STATIC_DIR, "privacy.html")
 
 
+@app.route("/favicon.ico", methods=["GET"])
+def serve_favicon():
+    return send_from_directory(STATIC_DIR, "favicon.svg", mimetype="image/svg+xml")
+
+
 # -------------------------------------------------------------
 # 1. HEALTH CHECK ENDPOINT (EXTENDED FOR V2 OBSERVABILITY)
 # -------------------------------------------------------------

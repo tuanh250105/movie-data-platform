@@ -139,7 +139,7 @@ window.APP_I18N = {
     // Footer & Health
     tmdbAttribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
     healthUnavailable: "Trạng thái hệ thống: không thể kiểm tra lúc này.",
-    healthSummary: (appVer, modVer, count, ageText) => `Ứng dụng: ${appVer} | Mô hình: ${modVer} | Danh mục: ${count} phim | Dữ liệu: ${ageText}`,
+    healthSummary: (appVer, modVer, count, ageText) => `Ứng dụng: ${appVer} | Mô hình: ${modVer} | Danh mục: ${count} tác phẩm | Dữ liệu: ${ageText}`,
     ageNeverRun: "chưa chạy làm mới tự động",
     ageMinutes: (m) => `${m} phút trước`,
     ageHours: (h) => `${h} giờ trước`,

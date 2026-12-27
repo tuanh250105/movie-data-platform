@@ -33,6 +33,8 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
         paths = [
             "/",
             "/privacy",
+            "/favicon.ico",
+            "/static/favicon.svg",
             "/static/css/app.css",
             "/static/js/i18n.js",
             "/static/js/api.js",

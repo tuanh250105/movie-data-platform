@@ -37,6 +37,7 @@ FAST_PATH_RETRIES = 1
 
 _lock = threading.Lock()
 _known_ids: Set[str] = set()
+_known_media_types: Dict[str, str] = {}
 
 
 def is_bronze_mounted() -> bool:
@@ -49,15 +50,26 @@ def is_bronze_mounted() -> bool:
 
 
 def _init_known_ids():
-    global _known_ids
+    global _known_ids, _known_media_types
     if os.path.exists(MOVIES_CSV):
         try:
             with open(MOVIES_CSV, "r", encoding="utf-8") as f:
                 reader = csv.DictReader(f)
-                _known_ids = {str(row["id"]) for row in reader if row.get("id")}
+                ids = set()
+                mt_map: Dict[str, str] = {}
+                for row in reader:
+                    rid = str(row.get("id", "")).strip()
+                    if rid:
+                        ids.add(rid)
+                        mt = str(row.get("media_type", "")).strip().lower()
+                        if mt:
+                            mt_map[rid] = mt
+                _known_ids = ids
+                _known_media_types = mt_map
         except Exception as e:
             print(f"[On-Demand] Warning: Could not preload existing IDs: {e}")
             _known_ids = set()
+            _known_media_types = {}
 
 
 _init_known_ids()
@@ -160,6 +172,13 @@ def fetch_and_cache_movie_on_demand(
 
     # Thread-safe + cross-process file-locked write across all 6 tables
     with _lock, acquire_pipeline_lock(default_lock_path(RAW_DATA_DIR), owner="fast_path"):
+        existing_mt = _known_media_types.get(movie_id, "")
+        if existing_mt and existing_mt != media_type:
+            print(
+                f"[On-Demand Guard] Skipped cross-media_type conflict for id={movie_id} "
+                f"(existing={existing_mt}, incoming={media_type})."
+            )
+            return None
         if movie_id in _known_ids:
             print(f"[On-Demand] Movie ID {movie_id} was already ingested by concurrent thread.")
             return movie_record
@@ -191,6 +210,7 @@ def fetch_and_cache_movie_on_demand(
                     print(f"[On-Demand] Warning: Delta MERGE skipped: {sanitize_log_message(str(delta_err))}")
 
             _known_ids.add(movie_id)
+            _known_media_types[movie_id] = media_type
             print(
                 f"[On-Demand] Successfully ingested and cached '{movie_record['title']}' "
                 "across Bronze CSV + Delta tables."

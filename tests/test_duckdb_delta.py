@@ -100,6 +100,44 @@ class TestDuckDBAndDeltaLake(unittest.TestCase):
             self.assertTrue(pd.isna(df_rev.loc["rev_2002", "rating"]))
             self.assertTrue(os.path.exists(os.path.join(s_dir, "delta", "silver_movies", "_delta_log")))
 
+    def test_cross_media_type_id_conflict_does_not_overwrite(self):
+        """C2 guard: inserting a TV series with the same ID as an existing movie MUST NOT overwrite it."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            delta_root = os.path.join(tmpdir, "delta")
+            conflict_log = os.path.join(tmpdir, "conflicts.jsonl")
+            movie_rows = self._sample_movie(99999, "Original Movie Title", rating=8.5)
+            merge_bronze_rows_to_delta(delta_root, movie_rows, conflict_log_path=conflict_log)
+
+            tv_rows = build_bronze_rows({
+                "id": 99999,
+                "name": "Conflicting TV Series",
+                "original_name": "Conflicting TV Series",
+                "overview": "A TV series colliding with movie ID 99999.",
+                "first_air_date": "2025-01-01",
+                "original_language": "en",
+                "vote_average": 9.0,
+                "vote_count": 500,
+                "popularity": 50.0,
+                "genres": [{"id": 18, "name": "Drama"}],
+                "credits": {"cast": [], "crew": []},
+                "keywords": {"results": []},
+                "reviews": {"results": []},
+            }, media_type="tv")
+
+            merge_bronze_rows_to_delta(delta_root, tv_rows, conflict_log_path=conflict_log)
+
+            df_latest = read_delta_version(os.path.join(delta_root, "movies_metadata"))
+            self.assertEqual(len(df_latest), 1)
+            self.assertEqual(df_latest.iloc[0]["media_type"], "movie")
+            self.assertEqual(df_latest.iloc[0]["title"], "Original Movie Title")
+            self.assertTrue(os.path.isfile(conflict_log))
+            with open(conflict_log, encoding="utf-8") as cf:
+                recs = [json.loads(line) for line in cf if line.strip()]
+            self.assertEqual(len(recs), 1)
+            self.assertEqual(recs[0]["id"], "99999")
+            self.assertEqual(recs[0]["existing_media_type"], "movie")
+            self.assertEqual(recs[0]["incoming_media_type"], "tv")
+
 
 if __name__ == "__main__":
     unittest.main()
