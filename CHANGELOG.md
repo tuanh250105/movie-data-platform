@@ -4,6 +4,22 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
 
 ---
 
+## [v2.1 — Unreleased (nhánh `feature/model-upgrade`)] — 2026-12-27
+
+### Mở rộng dữ liệu & Nâng cấp 2 mô hình ML (Pha M1 + M2)
+- **Mở rộng kho dữ liệu TMDb (+47,27%)**: Tăng từ `15.871` lên **23.373 tác phẩm (22.298 phim điện ảnh, 1.075 phim bộ TV)** và **16.393 đánh giá** (`15.173` có điểm, `1.220` `unlabeled`), tổng `133.258` bản ghi Bronze (`160,54 MB` CSV → `57,99 MB` Parquet Snappy), giữ nguyên toàn vẹn 1:1 Bronze → Silver → Gold.
+- **Recommender M2 (Hybrid Dense Semantic + Multi-Field CSR)**:
+  - Nâng cấp `src/models/train_recommendation.py` & `src/serving/app.py`: kết hợp `25%` vector ngữ nghĩa `Xenova/bge-small-en-v1.5` (`models/recommender_dense_fp16.npy`, `17,12 MiB` `float16`, chỉ dùng `numpy` lúc phục vụ, 0 gói mới trong `requirements-serving.txt`) + `75%` Multi-Field CSR (`24.534` đặc trưng tiền tố thực thể `dir_`/`genre_`/`kw_`/`cast_`/`wr_`/`era_`, `10,02 MiB`) + bộ lọc tương thích tông màu + Bayesian `m=50` & `log1p(vote_count)`.
+  - Độ trễ trung vị `1,73 ms`–`3,24 ms` (`p95 = 3,99 ms`, `< 25 ms` SLA); khắc phục dứt điểm lỗi lạc tông (*Inception* `#1 Interstellar`, `#5 Tenet`; *Interstellar* `#1 The Martian`, `#4 Dune`; *The Dark Knight* `#4 The Batman`; *Furie* `#1 Furies`, `#3 578: Magnum`, `#5 Clash`).
+  - Trên MovieLens TV-free `@10` (`5.577/9.724 = 57,35%` phim khớp, loại `42` ID TV): `Personal NDCG@10` tăng `0,0769 → 0,0803`, `HR@10` tăng `0,3733 → 0,3851` (`Cov = 4,60%`).
+- **Sentiment M1 (Negation-Scope + Balanced LR; giữ nguyên sau thực nghiệm M2)**:
+  - Bổ sung `src/models/text_features.py` (gắn phạm vi phủ định `NOT_`) + TF-IDF n-gram `(1,3)` `25.000` đặc trưng + `LogisticRegression(class_weight='balanced', C=2.0)` (`476 KB`, `1,36 ms`).
+  - Đạt **Accuracy 86,27%**, **Balanced Accuracy 82,25%**, **Macro F1 81,72%**, **ROC-AUC 0,9178** trên Clean Test (`2.936` mẫu); **CV 5×3**: `Macro F1 0,8146 ± 0,0082`, `ROC-AUC 0,9138 ± 0,0067`; `negation_suite_20` tăng gần gấp đôi (`7/20 → 13/20`).
+  - Thí nghiệm Pha M2 với Zero-Shot Transformer ONNX INT8 (`distilbert-sst2-int8` và `twitter-roberta-int8`, lưu tại `tests/baselines/m2_sentiment_eval_23373.json`) bị lệch miền trên bài phê bình dài TMDb (`Macro F1` giảm xuống `75,85%` / `66,47%`, trễ `88–174 ms`) nên không triển khai; giữ M1 và ghi nhận hướng fine-tune có giám sát trên GPU.
+- **Kiểm thử & Đồng bộ**: **50 unit tests** PASS (`validate_gold.py` SUCCESS, `audit_project_sync.py --ci` 0 lỗi).
+
+---
+
 ## [v2.0] — 2026-12-27
 
 ### Tính năng chính

@@ -118,6 +118,8 @@ def render_blocks(facts: dict) -> Dict[str, str]:
     ])
 
     cm = ct["confusion_matrix"]
+    test_neg_total = int(cm["true_negative"]) + int(cm["false_positive"])
+    test_pos_total = int(cm["false_negative"]) + int(cm["true_positive"])
     blocks["THIET_KE_SENTIMENT_METRICS"] = "\n".join([
         f"Tập dữ liệu sau lọc độ dài `word_count >= 10` gồm **{fmt_int(sent['total_reviews_ge10_words'])}** bài (`total_reviews`), chia phân tầng 80/20 (`random_state=42`) trước khi loại bỏ các mẫu thiếu điểm/không đáng tin (`{fmt_int(sent['dropped_samples_train'])}` mẫu ở tập train và `{fmt_int(sent['dropped_samples_test'])}` mẫu ở tập test sạch). Tập huấn luyện sạch còn **{fmt_int(sent['train_samples_clean'])}** mẫu gồm **{fmt_int(sent['train_pos'])}** bài tích cực (**{fmt_pct(sent['train_pos_pct'], decimals=1)}**) và **{fmt_int(sent['train_neg'])}** bài tiêu cực (**{fmt_pct(sent['train_neg_pct'], decimals=1)}**). Trọng số cân bằng lớp (`class_weight='balanced'`):",
         "$$W_c = \\frac{N_{\\text{total}}}{2 \\times N_c} \\quad (8)$$",
@@ -137,9 +139,9 @@ def render_blocks(facts: dict) -> Dict[str, str]:
         f"| **ROC-AUC Score** | **{fmt_dec(ct['roc_auc'], 4)}** | {fmt_dec(ft['roc_auc'], 4)} | `{fmt_dec(cv_b['roc_auc']['mean'], 4)} ± {fmt_dec(cv_b['roc_auc']['std'], 4)}` | `>= 0,89` |",
         "",
         f"**Chi tiết hiệu năng từng lớp trên tập test sạch ({fmt_int(ct['samples'])} mẫu):**",
-        f"- **Lớp Tiêu cực (Negative — 644 mẫu test)**: Precision = **{fmt_pct(ct['negative_class']['precision'], True, 1)}** (`{fmt_dec(ct['negative_class']['precision'], 4)}`); Recall = **{fmt_pct(ct['negative_class']['recall'], True, 1)}** (`{cm['true_negative']}/644`); F1-Score = **{fmt_pct(ct['negative_class']['f1_score'], True, 1)}** (`{fmt_dec(ct['negative_class']['f1_score'], 4)}`).",
-        f"- **Lớp Tích cực (Positive — 2.060 mẫu test)**: Precision = **{fmt_pct(ct['positive_class']['precision'], True, 1)}** (`{fmt_dec(ct['positive_class']['precision'], 4)}`); Recall = **{fmt_pct(ct['positive_class']['recall'], True, 1)}** (`{fmt_int(cm['true_positive'])}/2.060`); F1-Score = **{fmt_pct(ct['positive_class']['f1_score'], True, 1)}** (`{fmt_dec(ct['positive_class']['f1_score'], 4)}`).",
-        f"- **Ma trận nhầm lẫn (Clean Test)**: `TN = {cm['true_negative']}`, `FP = {cm['false_positive']}` (tổng 644 âm), `FN = {cm['false_negative']}`, `TP = {fmt_int(cm['true_positive'])}` (tổng 2.060 dương).",
+        f"- **Lớp Tiêu cực (Negative — {fmt_int(test_neg_total)} mẫu test)**: Precision = **{fmt_pct(ct['negative_class']['precision'], True, 1)}** (`{fmt_dec(ct['negative_class']['precision'], 4)}`); Recall = **{fmt_pct(ct['negative_class']['recall'], True, 1)}** (`{fmt_int(cm['true_negative'])}/{fmt_int(test_neg_total)}`); F1-Score = **{fmt_pct(ct['negative_class']['f1_score'], True, 1)}** (`{fmt_dec(ct['negative_class']['f1_score'], 4)}`).",
+        f"- **Lớp Tích cực (Positive — {fmt_int(test_pos_total)} mẫu test)**: Precision = **{fmt_pct(ct['positive_class']['precision'], True, 1)}** (`{fmt_dec(ct['positive_class']['precision'], 4)}`); Recall = **{fmt_pct(ct['positive_class']['recall'], True, 1)}** (`{fmt_int(cm['true_positive'])}/{fmt_int(test_pos_total)}`); F1-Score = **{fmt_pct(ct['positive_class']['f1_score'], True, 1)}** (`{fmt_dec(ct['positive_class']['f1_score'], 4)}`).",
+        f"- **Ma trận nhầm lẫn (Clean Test)**: `TN = {fmt_int(cm['true_negative'])}`, `FP = {fmt_int(cm['false_positive'])}` (tổng {fmt_int(test_neg_total)} âm), `FN = {fmt_int(cm['false_negative'])}`, `TP = {fmt_int(cm['true_positive'])}` (tổng {fmt_int(test_pos_total)} dương).",
         f"- **Dung lượng tệp mô hình**: **{fmt_dec(sent['pipeline_size_kb'], 2)} KB** (`models/sentiment_pipeline.joblib`, `scikit-learn {facts['project']['sklearn_version']}`).",
     ])
 

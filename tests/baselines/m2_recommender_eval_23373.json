@@ -1,0 +1,1218 @@
+{
+  "model": "Xenova/bge-small-en-v1.5",
+  "onnx_file": "onnx/model_int8.onnx",
+  "catalog_size": 23373,
+  "dense_shape": [
+    23373,
+    384
+  ],
+  "dense_fp16_mib": 17.12,
+  "dense_f32_ram_mib": 34.24,
+  "encode_seconds": 795.9,
+  "alpha_sweep": {
+    "0.0": {
+      "alpha": 0.0,
+      "latency_median_ms": 2.64,
+      "latency_p95_ms": 3.75,
+      "movielens_at_10": {
+        "pure_cosine": {
+          "ndcg_at_10": 0.0227,
+          "hr_at_10": 0.1351,
+          "coverage_at_10_pct": 22.94
+        },
+        "profile_tmdb_logvc_bayes": {
+          "ndcg_at_10": 0.0769,
+          "hr_at_10": 0.3733,
+          "coverage_at_10_pct": 5.37
+        },
+        "profile_hybrid_leak_free": {
+          "ndcg_at_10": 0.0861,
+          "hr_at_10": 0.3919,
+          "coverage_at_10_pct": 3.01
+        }
+      },
+      "tone_checks_top5": {
+        "155_The Dark Knight": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.4501,
+            "final": 0.4865
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.3996,
+            "final": 0.4404
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.2605,
+            "final": 0.3094
+          },
+          {
+            "movieId": 22803,
+            "title": "Law Abiding Citizen",
+            "genres": "drama, crime, thriller",
+            "sim": 0.2523,
+            "final": 0.3026
+          },
+          {
+            "movieId": 31598,
+            "title": "Q & A",
+            "genres": "action, thriller, crime",
+            "sim": 0.2701,
+            "final": 0.3022
+          }
+        ],
+        "157336_Interstellar": [
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.2517,
+            "final": 0.307
+          },
+          {
+            "movieId": 181808,
+            "title": "Star Wars: The Last Jedi",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.2492,
+            "final": 0.2965
+          },
+          {
+            "movieId": 811,
+            "title": "Silent Running",
+            "genres": "adventure, science fiction, drama",
+            "sim": 0.2379,
+            "final": 0.2778
+          },
+          {
+            "movieId": 455839,
+            "title": "Time Trap",
+            "genres": "science fiction, adventure",
+            "sim": 0.2351,
+            "final": 0.276
+          },
+          {
+            "movieId": 27205,
+            "title": "Inception",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.2081,
+            "final": 0.2742
+          }
+        ],
+        "27205_Inception": [
+          {
+            "movieId": 72545,
+            "title": "Journey 2: The Mysterious Island",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.2368,
+            "final": 0.2783
+          },
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.2081,
+            "final": 0.2751
+          },
+          {
+            "movieId": 102899,
+            "title": "Ant-Man",
+            "genres": "science fiction, adventure, action",
+            "sim": 0.2207,
+            "final": 0.2739
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.2123,
+            "final": 0.2737
+          },
+          {
+            "movieId": 76341,
+            "title": "Mad Max: Fury Road",
+            "genres": "action, adventure, science fiction",
+            "sim": 0.2131,
+            "final": 0.2719
+          }
+        ],
+        "567973_Furie": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.4067,
+            "final": 0.4302
+          },
+          {
+            "movieId": 293768,
+            "title": "Kidnap",
+            "genres": "action, thriller",
+            "sim": 0.2788,
+            "final": 0.3148
+          },
+          {
+            "movieId": 821937,
+            "title": "578: Magnum",
+            "genres": "action, thriller",
+            "sim": 0.2737,
+            "final": 0.3055
+          },
+          {
+            "movieId": 1289601,
+            "title": "Life After Fighting",
+            "genres": "action, drama, thriller",
+            "sim": 0.2619,
+            "final": 0.3007
+          },
+          {
+            "movieId": 51608,
+            "title": "The Man from Nowhere",
+            "genres": "action, thriller, crime",
+            "sim": 0.2495,
+            "final": 0.2998
+          }
+        ]
+      }
+    },
+    "0.25": {
+      "alpha": 0.25,
+      "latency_median_ms": 3.24,
+      "latency_p95_ms": 3.99,
+      "movielens_at_10": {
+        "pure_cosine": {
+          "ndcg_at_10": 0.0256,
+          "hr_at_10": 0.152,
+          "coverage_at_10_pct": 23.09
+        },
+        "profile_tmdb_logvc_bayes": {
+          "ndcg_at_10": 0.0803,
+          "hr_at_10": 0.3851,
+          "coverage_at_10_pct": 4.6
+        },
+        "profile_hybrid_leak_free": {
+          "ndcg_at_10": 0.0864,
+          "hr_at_10": 0.3834,
+          "coverage_at_10_pct": 2.65
+        }
+      },
+      "tone_checks_top5": {
+        "155_The Dark Knight": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.5492,
+            "final": 0.5757
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.5008,
+            "final": 0.5315
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.3899,
+            "final": 0.4259
+          },
+          {
+            "movieId": 414906,
+            "title": "The Batman",
+            "genres": "crime, mystery, thriller",
+            "sim": 0.3724,
+            "final": 0.4142
+          },
+          {
+            "movieId": 31598,
+            "title": "Q & A",
+            "genres": "action, thriller, crime",
+            "sim": 0.3584,
+            "final": 0.3817
+          }
+        ],
+        "157336_Interstellar": [
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.3766,
+            "final": 0.4194
+          },
+          {
+            "movieId": 181808,
+            "title": "Star Wars: The Last Jedi",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.3631,
+            "final": 0.399
+          },
+          {
+            "movieId": 455839,
+            "title": "Time Trap",
+            "genres": "science fiction, adventure",
+            "sim": 0.3562,
+            "final": 0.385
+          },
+          {
+            "movieId": 438631,
+            "title": "Dune",
+            "genres": "science fiction, adventure",
+            "sim": 0.3339,
+            "final": 0.3809
+          },
+          {
+            "movieId": 27205,
+            "title": "Inception",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.3261,
+            "final": 0.3804
+          }
+        ],
+        "27205_Inception": [
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.3261,
+            "final": 0.3814
+          },
+          {
+            "movieId": 72545,
+            "title": "Journey 2: The Mysterious Island",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.3404,
+            "final": 0.3715
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.3171,
+            "final": 0.368
+          },
+          {
+            "movieId": 177677,
+            "title": "Mission: Impossible - Rogue Nation",
+            "genres": "action, adventure",
+            "sim": 0.3173,
+            "final": 0.3607
+          },
+          {
+            "movieId": 577922,
+            "title": "Tenet",
+            "genres": "action, thriller, science fiction",
+            "sim": 0.3126,
+            "final": 0.3563
+          }
+        ],
+        "567973_Furie": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.522,
+            "final": 0.5339
+          },
+          {
+            "movieId": 293768,
+            "title": "Kidnap",
+            "genres": "action, thriller",
+            "sim": 0.3708,
+            "final": 0.3976
+          },
+          {
+            "movieId": 821937,
+            "title": "578: Magnum",
+            "genres": "action, thriller",
+            "sim": 0.3706,
+            "final": 0.3928
+          },
+          {
+            "movieId": 1289601,
+            "title": "Life After Fighting",
+            "genres": "action, drama, thriller",
+            "sim": 0.3565,
+            "final": 0.3859
+          },
+          {
+            "movieId": 55208,
+            "title": "Clash",
+            "genres": "action, thriller, romance",
+            "sim": 0.3659,
+            "final": 0.3857
+          }
+        ]
+      }
+    },
+    "0.4": {
+      "alpha": 0.4,
+      "latency_median_ms": 2.53,
+      "latency_p95_ms": 3.64,
+      "movielens_at_10": {
+        "pure_cosine": {
+          "ndcg_at_10": 0.0246,
+          "hr_at_10": 0.147,
+          "coverage_at_10_pct": 22.26
+        },
+        "profile_tmdb_logvc_bayes": {
+          "ndcg_at_10": 0.0799,
+          "hr_at_10": 0.3834,
+          "coverage_at_10_pct": 4.25
+        },
+        "profile_hybrid_leak_free": {
+          "ndcg_at_10": 0.0879,
+          "hr_at_10": 0.3885,
+          "coverage_at_10_pct": 2.44
+        }
+      },
+      "tone_checks_top5": {
+        "155_The Dark Knight": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.6087,
+            "final": 0.6293
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.5615,
+            "final": 0.5861
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.4676,
+            "final": 0.4958
+          },
+          {
+            "movieId": 414906,
+            "title": "The Batman",
+            "genres": "crime, mystery, thriller",
+            "sim": 0.4519,
+            "final": 0.4858
+          },
+          {
+            "movieId": 475557,
+            "title": "Joker",
+            "genres": "crime, thriller, drama",
+            "sim": 0.402,
+            "final": 0.446
+          }
+        ],
+        "157336_Interstellar": [
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.4515,
+            "final": 0.4868
+          },
+          {
+            "movieId": 181808,
+            "title": "Star Wars: The Last Jedi",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.4314,
+            "final": 0.4605
+          },
+          {
+            "movieId": 455839,
+            "title": "Time Trap",
+            "genres": "science fiction, adventure",
+            "sim": 0.4288,
+            "final": 0.4504
+          },
+          {
+            "movieId": 438631,
+            "title": "Dune",
+            "genres": "science fiction, adventure",
+            "sim": 0.411,
+            "final": 0.4503
+          },
+          {
+            "movieId": 27205,
+            "title": "Inception",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.397,
+            "final": 0.4442
+          }
+        ],
+        "27205_Inception": [
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.397,
+            "final": 0.4451
+          },
+          {
+            "movieId": 72545,
+            "title": "Journey 2: The Mysterious Island",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.4026,
+            "final": 0.4275
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.38,
+            "final": 0.4246
+          },
+          {
+            "movieId": 577922,
+            "title": "Tenet",
+            "genres": "action, thriller, science fiction",
+            "sim": 0.3781,
+            "final": 0.4153
+          },
+          {
+            "movieId": 177677,
+            "title": "Mission: Impossible - Rogue Nation",
+            "genres": "action, adventure",
+            "sim": 0.3769,
+            "final": 0.4143
+          }
+        ],
+        "567973_Furie": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.5911,
+            "final": 0.5962
+          },
+          {
+            "movieId": 293768,
+            "title": "Kidnap",
+            "genres": "action, thriller",
+            "sim": 0.4261,
+            "final": 0.4473
+          },
+          {
+            "movieId": 55208,
+            "title": "Clash",
+            "genres": "action, thriller, romance",
+            "sim": 0.4326,
+            "final": 0.4457
+          },
+          {
+            "movieId": 821937,
+            "title": "578: Magnum",
+            "genres": "action, thriller",
+            "sim": 0.4288,
+            "final": 0.4451
+          },
+          {
+            "movieId": 1289601,
+            "title": "Life After Fighting",
+            "genres": "action, drama, thriller",
+            "sim": 0.4133,
+            "final": 0.437
+          }
+        ]
+      }
+    },
+    "0.5": {
+      "alpha": 0.5,
+      "latency_median_ms": 3.08,
+      "latency_p95_ms": 4.01,
+      "movielens_at_10": {
+        "pure_cosine": {
+          "ndcg_at_10": 0.0237,
+          "hr_at_10": 0.1436,
+          "coverage_at_10_pct": 21.26
+        },
+        "profile_tmdb_logvc_bayes": {
+          "ndcg_at_10": 0.0802,
+          "hr_at_10": 0.3834,
+          "coverage_at_10_pct": 3.87
+        },
+        "profile_hybrid_leak_free": {
+          "ndcg_at_10": 0.0868,
+          "hr_at_10": 0.3851,
+          "coverage_at_10_pct": 2.22
+        }
+      },
+      "tone_checks_top5": {
+        "155_The Dark Knight": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.6484,
+            "final": 0.665
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.602,
+            "final": 0.6226
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.5194,
+            "final": 0.5424
+          },
+          {
+            "movieId": 414906,
+            "title": "The Batman",
+            "genres": "crime, mystery, thriller",
+            "sim": 0.5049,
+            "final": 0.5335
+          },
+          {
+            "movieId": 29751,
+            "title": "Batman Unmasked: The Psychology of The Dark Knight",
+            "genres": "documentary",
+            "sim": 0.4753,
+            "final": 0.4933
+          }
+        ],
+        "157336_Interstellar": [
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.5015,
+            "final": 0.5318
+          },
+          {
+            "movieId": 181808,
+            "title": "Star Wars: The Last Jedi",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.4769,
+            "final": 0.5015
+          },
+          {
+            "movieId": 336592,
+            "title": "The Science of Interstellar",
+            "genres": "documentary",
+            "sim": 0.487,
+            "final": 0.5008
+          },
+          {
+            "movieId": 438631,
+            "title": "Dune",
+            "genres": "science fiction, adventure",
+            "sim": 0.4624,
+            "final": 0.4965
+          },
+          {
+            "movieId": 455839,
+            "title": "Time Trap",
+            "genres": "science fiction, adventure",
+            "sim": 0.4772,
+            "final": 0.494
+          }
+        ],
+        "27205_Inception": [
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.4442,
+            "final": 0.4876
+          },
+          {
+            "movieId": 72545,
+            "title": "Journey 2: The Mysterious Island",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.4441,
+            "final": 0.4648
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.4219,
+            "final": 0.4623
+          },
+          {
+            "movieId": 59967,
+            "title": "Looper",
+            "genres": "action, thriller, science fiction",
+            "sim": 0.4304,
+            "final": 0.4602
+          },
+          {
+            "movieId": 430155,
+            "title": "Coma",
+            "genres": "science fiction, adventure, action",
+            "sim": 0.4347,
+            "final": 0.455
+          }
+        ],
+        "567973_Furie": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.6372,
+            "final": 0.6377
+          },
+          {
+            "movieId": 55208,
+            "title": "Clash",
+            "genres": "action, thriller, romance",
+            "sim": 0.477,
+            "final": 0.4857
+          },
+          {
+            "movieId": 293768,
+            "title": "Kidnap",
+            "genres": "action, thriller",
+            "sim": 0.4629,
+            "final": 0.4804
+          },
+          {
+            "movieId": 821937,
+            "title": "578: Magnum",
+            "genres": "action, thriller",
+            "sim": 0.4676,
+            "final": 0.48
+          },
+          {
+            "movieId": 284278,
+            "title": "Dearest",
+            "genres": "drama",
+            "sim": 0.4546,
+            "final": 0.4742
+          }
+        ]
+      }
+    },
+    "0.65": {
+      "alpha": 0.65,
+      "latency_median_ms": 2.8,
+      "latency_p95_ms": 3.7,
+      "movielens_at_10": {
+        "pure_cosine": {
+          "ndcg_at_10": 0.0226,
+          "hr_at_10": 0.1453,
+          "coverage_at_10_pct": 19.45
+        },
+        "profile_tmdb_logvc_bayes": {
+          "ndcg_at_10": 0.0802,
+          "hr_at_10": 0.3801,
+          "coverage_at_10_pct": 3.39
+        },
+        "profile_hybrid_leak_free": {
+          "ndcg_at_10": 0.0848,
+          "hr_at_10": 0.3784,
+          "coverage_at_10_pct": 1.9
+        }
+      },
+      "tone_checks_top5": {
+        "155_The Dark Knight": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.7079,
+            "final": 0.7185
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.6628,
+            "final": 0.6772
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.5971,
+            "final": 0.6123
+          },
+          {
+            "movieId": 414906,
+            "title": "The Batman",
+            "genres": "crime, mystery, thriller",
+            "sim": 0.5843,
+            "final": 0.605
+          },
+          {
+            "movieId": 29751,
+            "title": "Batman Unmasked: The Psychology of The Dark Knight",
+            "genres": "documentary",
+            "sim": 0.5676,
+            "final": 0.5764
+          }
+        ],
+        "157336_Interstellar": [
+          {
+            "movieId": 336592,
+            "title": "The Science of Interstellar",
+            "genres": "documentary",
+            "sim": 0.6049,
+            "final": 0.6069
+          },
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.5764,
+            "final": 0.5992
+          },
+          {
+            "movieId": 438631,
+            "title": "Dune",
+            "genres": "science fiction, adventure",
+            "sim": 0.5394,
+            "final": 0.5659
+          },
+          {
+            "movieId": 181808,
+            "title": "Star Wars: The Last Jedi",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.5452,
+            "final": 0.563
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.5306,
+            "final": 0.5602
+          }
+        ],
+        "27205_Inception": [
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.515,
+            "final": 0.5514
+          },
+          {
+            "movieId": 59967,
+            "title": "Looper",
+            "genres": "action, thriller, science fiction",
+            "sim": 0.5097,
+            "final": 0.5316
+          },
+          {
+            "movieId": 72545,
+            "title": "Journey 2: The Mysterious Island",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.5062,
+            "final": 0.5207
+          },
+          {
+            "movieId": 430155,
+            "title": "Coma",
+            "genres": "science fiction, adventure, action",
+            "sim": 0.5074,
+            "final": 0.5204
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.4848,
+            "final": 0.5189
+          }
+        ],
+        "567973_Furie": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.7064,
+            "final": 0.6999
+          },
+          {
+            "movieId": 55208,
+            "title": "Clash",
+            "genres": "action, thriller, romance",
+            "sim": 0.5437,
+            "final": 0.5457
+          },
+          {
+            "movieId": 637536,
+            "title": "Sister Sister",
+            "genres": "thriller, drama, romance",
+            "sim": 0.5397,
+            "final": 0.5444
+          },
+          {
+            "movieId": 1280738,
+            "title": "The Furious",
+            "genres": "action, crime, thriller",
+            "sim": 0.515,
+            "final": 0.54
+          },
+          {
+            "movieId": 417199,
+            "title": "Missing",
+            "genres": "drama, mystery, thriller",
+            "sim": 0.5289,
+            "final": 0.5388
+          }
+        ]
+      }
+    },
+    "0.8": {
+      "alpha": 0.8,
+      "latency_median_ms": 3.1,
+      "latency_p95_ms": 3.8,
+      "movielens_at_10": {
+        "pure_cosine": {
+          "ndcg_at_10": 0.0213,
+          "hr_at_10": 0.152,
+          "coverage_at_10_pct": 16.68
+        },
+        "profile_tmdb_logvc_bayes": {
+          "ndcg_at_10": 0.0763,
+          "hr_at_10": 0.3581,
+          "coverage_at_10_pct": 2.76
+        },
+        "profile_hybrid_leak_free": {
+          "ndcg_at_10": 0.0822,
+          "hr_at_10": 0.3547,
+          "coverage_at_10_pct": 1.81
+        }
+      },
+      "tone_checks_top5": {
+        "155_The Dark Knight": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.7673,
+            "final": 0.7721
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.7235,
+            "final": 0.7319
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.6748,
+            "final": 0.6823
+          },
+          {
+            "movieId": 414906,
+            "title": "The Batman",
+            "genres": "crime, mystery, thriller",
+            "sim": 0.6638,
+            "final": 0.6765
+          },
+          {
+            "movieId": 29751,
+            "title": "Batman Unmasked: The Psychology of The Dark Knight",
+            "genres": "documentary",
+            "sim": 0.6599,
+            "final": 0.6594
+          }
+        ],
+        "157336_Interstellar": [
+          {
+            "movieId": 336592,
+            "title": "The Science of Interstellar",
+            "genres": "documentary",
+            "sim": 0.7228,
+            "final": 0.713
+          },
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.6513,
+            "final": 0.6666
+          },
+          {
+            "movieId": 438631,
+            "title": "Dune",
+            "genres": "science fiction, adventure",
+            "sim": 0.6165,
+            "final": 0.6353
+          },
+          {
+            "movieId": 1368337,
+            "title": "The Odyssey",
+            "genres": "adventure, action, fantasy",
+            "sim": 0.6173,
+            "final": 0.6345
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.6087,
+            "final": 0.6304
+          }
+        ],
+        "27205_Inception": [
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.5859,
+            "final": 0.6152
+          },
+          {
+            "movieId": 59967,
+            "title": "Looper",
+            "genres": "action, thriller, science fiction",
+            "sim": 0.5889,
+            "final": 0.6029
+          },
+          {
+            "movieId": 791042,
+            "title": "Levels",
+            "genres": "science fiction, action, thriller",
+            "sim": 0.5961,
+            "final": 0.5943
+          },
+          {
+            "movieId": 13811,
+            "title": "Knowing",
+            "genres": "science fiction, thriller",
+            "sim": 0.5861,
+            "final": 0.594
+          },
+          {
+            "movieId": 11371,
+            "title": "The Score",
+            "genres": "action, crime, thriller, mystery, drama",
+            "sim": 0.5843,
+            "final": 0.5939
+          }
+        ],
+        "567973_Furie": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.7755,
+            "final": 0.7621
+          },
+          {
+            "movieId": 637536,
+            "title": "Sister Sister",
+            "genres": "thriller, drama, romance",
+            "sim": 0.6191,
+            "final": 0.6158
+          },
+          {
+            "movieId": 1280738,
+            "title": "The Furious",
+            "genres": "action, crime, thriller",
+            "sim": 0.5944,
+            "final": 0.6115
+          },
+          {
+            "movieId": 1210973,
+            "title": "Mai",
+            "genres": "romance, drama",
+            "sim": 0.6095,
+            "final": 0.6108
+          },
+          {
+            "movieId": 417199,
+            "title": "Missing",
+            "genres": "drama, mystery, thriller",
+            "sim": 0.6067,
+            "final": 0.6088
+          }
+        ]
+      }
+    },
+    "1.0": {
+      "alpha": 1.0,
+      "latency_median_ms": 2.78,
+      "latency_p95_ms": 3.82,
+      "movielens_at_10": {
+        "pure_cosine": {
+          "ndcg_at_10": 0.0146,
+          "hr_at_10": 0.0946,
+          "coverage_at_10_pct": 12.54
+        },
+        "profile_tmdb_logvc_bayes": {
+          "ndcg_at_10": 0.0667,
+          "hr_at_10": 0.3429,
+          "coverage_at_10_pct": 2.06
+        },
+        "profile_hybrid_leak_free": {
+          "ndcg_at_10": 0.0762,
+          "hr_at_10": 0.3294,
+          "coverage_at_10_pct": 1.67
+        }
+      },
+      "tone_checks_top5": {
+        "155_The Dark Knight": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.8467,
+            "final": 0.8434
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.8045,
+            "final": 0.8048
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.7784,
+            "final": 0.7755
+          },
+          {
+            "movieId": 414906,
+            "title": "The Batman",
+            "genres": "crime, mystery, thriller",
+            "sim": 0.7698,
+            "final": 0.7719
+          },
+          {
+            "movieId": 29751,
+            "title": "Batman Unmasked: The Psychology of The Dark Knight",
+            "genres": "documentary",
+            "sim": 0.7829,
+            "final": 0.7702
+          }
+        ],
+        "157336_Interstellar": [
+          {
+            "movieId": 336592,
+            "title": "The Science of Interstellar",
+            "genres": "documentary",
+            "sim": 0.8799,
+            "final": 0.8544
+          },
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.7512,
+            "final": 0.7565
+          },
+          {
+            "movieId": 210024,
+            "title": "An Adventure in Space and Time",
+            "genres": "drama",
+            "sim": 0.7499,
+            "final": 0.7457
+          },
+          {
+            "movieId": 1368337,
+            "title": "The Odyssey",
+            "genres": "adventure, action, fantasy",
+            "sim": 0.7323,
+            "final": 0.7381
+          },
+          {
+            "movieId": 353081,
+            "title": "Mission: Impossible - Fallout",
+            "genres": "action, adventure",
+            "sim": 0.7327,
+            "final": 0.7362
+          }
+        ],
+        "27205_Inception": [
+          {
+            "movieId": 11371,
+            "title": "The Score",
+            "genres": "action, crime, thriller, mystery, drama",
+            "sim": 0.7168,
+            "final": 0.7131
+          },
+          {
+            "movieId": 13811,
+            "title": "Knowing",
+            "genres": "science fiction, thriller",
+            "sim": 0.711,
+            "final": 0.7065
+          },
+          {
+            "movieId": 11324,
+            "title": "Shutter Island",
+            "genres": "drama, thriller, mystery",
+            "sim": 0.6888,
+            "final": 0.7046
+          },
+          {
+            "movieId": 791042,
+            "title": "Levels",
+            "genres": "science fiction, action, thriller",
+            "sim": 0.7156,
+            "final": 0.7018
+          },
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.6803,
+            "final": 0.7002
+          }
+        ],
+        "567973_Furie": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.8677,
+            "final": 0.8451
+          },
+          {
+            "movieId": 1210973,
+            "title": "Mai",
+            "genres": "romance, drama",
+            "sim": 0.7447,
+            "final": 0.7325
+          },
+          {
+            "movieId": 637536,
+            "title": "Sister Sister",
+            "genres": "thriller, drama, romance",
+            "sim": 0.7249,
+            "final": 0.7111
+          },
+          {
+            "movieId": 15003,
+            "title": "Chocolate",
+            "genres": "action, crime",
+            "sim": 0.7117,
+            "final": 0.711
+          },
+          {
+            "movieId": 1018565,
+            "title": "Girl from the Past",
+            "genres": "thriller, mystery, drama",
+            "sim": 0.7221,
+            "final": 0.7082
+          }
+        ]
+      }
+    }
+  }
+}

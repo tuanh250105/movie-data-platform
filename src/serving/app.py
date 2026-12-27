@@ -161,10 +161,17 @@ def _load_all_models(models_dir: str) -> Tuple[MovieRecommender, pd.Series, obje
 
     tfidf_artifact = joblib.load(tfidf_path)
     df_inf = joblib.load(index_path)
+    dense_path = os.path.join(models_dir, "recommender_dense_fp16.npy")
+    dense_emb = None
+    if os.path.exists(dense_path):
+        cand_dense = np.load(dense_path)
+        if cand_dense.shape[0] == len(df_inf):
+            dense_emb = cand_dense
     rec_obj = MovieRecommender(
         vectorizer=tfidf_artifact["vectorizer"],
         tfidf_matrix=tfidf_artifact["tfidf_matrix"],
         movies_df=df_inf,
+        dense_embeddings=dense_emb,
     )
     titles_l = rec_obj.movies_df["title"].fillna("").astype(str).str.lower()
     sent_pipe = joblib.load(sentiment_path)

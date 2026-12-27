@@ -29,14 +29,14 @@ Module thu thập dữ liệu đặt tại `src/ingestion/tmdb_crawler.py` kết
 5. **Kiểm soát cấu trúc bảng (Schema Guard — `bronze_schema.py`)**: Hàm `append_dict_to_csv` so khớp danh sách cột tiêu đề trước mỗi lượt ghi nối tiếp; đồng thời khi bài đánh giá từ TMDb không có `author_details.rating`, `build_bronze_rows()` ghi `rating = ""` và `sentiment = ""` (không gán mặc định `7.0`/`positive`).
 
 <!-- AUTO:BEGIN THIET_KE_BRONZE_STATS -->
-6. **Thống kê hồ dữ liệu Bronze**: Tổng cộng **93.973 bản ghi thô** được bảo toàn trên 6 bảng dữ liệu, đồng bộ song song ở hai định dạng Parquet Snappy và CSV với các số liệu chính xác trên đĩa (`data/raw/bronze_manifest.json`):
-   - `movies_metadata`: 15.871 bản ghi, 21 cột (6.696,36 KB Parquet / 17.830,15 KB CSV).
-   - `credits`: 15.871 bản ghi, 3 cột (19.557,09 KB Parquet / 66.394,05 KB CSV).
-   - `keywords`: 15.871 bản ghi, 2 cột (1.994,31 KB Parquet / 6.475,51 KB CSV).
-   - `links`: 15.871 bản ghi, 3 cột (314,78 KB Parquet / 339,32 KB CSV) *(dữ liệu giả lập tương thích lược đồ MovieLens)*.
-   - `ratings`: 15.871 bản ghi, 4 cột (142,71 KB Parquet / 402,49 KB CSV) *(dữ liệu giả lập, không dùng ở Silver/Gold)*.
-   - `reviews`: 14.618 bản ghi, 6 cột (13.831,14 KB Parquet / 21.591,35 KB CSV).
-   - **Tổng dung lượng lưu trữ**: Parquet đạt **42.536,39 KB** (~41,54 MB); CSV đạt **113.032,87 KB** (~110,38 MB). Định dạng Parquet nén Snappy giúp tiết kiệm **62,37%** dung lượng đĩa so với CSV thuần.
+6. **Thống kê hồ dữ liệu Bronze**: Tổng cộng **133.258 bản ghi thô** được bảo toàn trên 6 bảng dữ liệu, đồng bộ song song ở hai định dạng Parquet Snappy và CSV với các số liệu chính xác trên đĩa (`data/raw/bronze_manifest.json`):
+   - `movies_metadata`: 23.373 bản ghi, 21 cột (9.718,40 KB Parquet / 25.611,74 KB CSV).
+   - `credits`: 23.373 bản ghi, 3 cột (29.692,80 KB Parquet / 101.692,30 KB CSV).
+   - `keywords`: 23.373 bản ghi, 2 cột (2.517,40 KB Parquet / 8.144,18 KB CSV).
+   - `links`: 23.373 bản ghi, 3 cột (469,12 KB Parquet / 498,87 KB CSV) *(dữ liệu giả lập tương thích lược đồ MovieLens)*.
+   - `ratings`: 23.373 bản ghi, 4 cột (206,39 KB Parquet / 590,61 KB CSV) *(dữ liệu giả lập, không dùng ở Silver/Gold)*.
+   - `reviews`: 16.393 bản ghi, 6 cột (15.387,08 KB Parquet / 24.006,99 KB CSV).
+   - **Tổng dung lượng lưu trữ**: Parquet đạt **57.991,19 KB** (~56,63 MB); CSV đạt **160.544,69 KB** (~156,78 MB). Định dạng Parquet nén Snappy giúp tiết kiệm **63,88%** dung lượng đĩa so với CSV thuần.
 <!-- AUTO:END THIET_KE_BRONZE_STATS -->
 
 7. **Chiến lược Lưu trữ Song song CSV và Parquet (Dual-Storage Strategy)**:
@@ -57,7 +57,7 @@ Quy trình ETL tại `src/pipeline/transform_silver.py` chuyển đổi dữ li�
 1. **Hợp nhất đa bảng (Multi-source Feature Merge)**: Script `src/pipeline/build_gold.py` thực hiện phép nối trái (Left Join) giữa `silver_movies`, `silver_credits` và `silver_keywords` theo khóa chính `id`.
 
 <!-- AUTO:BEGIN THIET_KE_GOLD_STATS -->
-2. **Quy mô Feature Store**: Bảng đặc trưng `gold_movies_features.parquet` chứa chính xác **15.871 bộ phim** và **20 thuộc tính**, dung lượng **15.171,94 KB** (~14,82 MB Parquet / 29,87 MB CSV, tiết kiệm 50,39%), tỷ lệ rỗng của `metadata_soup` đạt **0,0%** (15.871/15.871 bản ghi hợp lệ).
+2. **Quy mô Feature Store**: Bảng đặc trưng `gold_movies_features.parquet` chứa chính xác **23.373 bộ phim** và **20 thuộc tính**, dung lượng **22.117,24 KB** (~21,60 MB Parquet / 42,93 MB CSV, tiết kiệm 49,69%), tỷ lệ rỗng của `metadata_soup` đạt **0,0%** (23.373/23.373 bản ghi hợp lệ).
 <!-- AUTO:END THIET_KE_GOLD_STATS -->
 
 3. **Quản trị dòng chảy dữ liệu (Data Lineage & Audit)**: Mỗi tầng đều tự động xuất tệp manifest kiểm toán độc lập (`data/raw/bronze_manifest.json`, `data/silver/silver_manifest.json`, `data/gold/gold_manifest.json`) cùng nguồn số liệu tổng hợp `docs/facts.json` được kiểm tra tự động bởi `audit_project_sync.py`.
@@ -88,12 +88,12 @@ $$\mathbf{v}_d = \frac{\mathbf{v}_d}{\|\mathbf{v}_d\|_2} = \frac{\mathbf{v}_d}{\
 #### C. Bộ nhớ Ma trận Thưa SciPy CSR và Tối ưu Truy vấn
 
 <!-- AUTO:BEGIN THIET_KE_CSR_MEMORY -->
-Ma trận đặc trưng TF-IDF kích thước $(15.871 \times 20.000)$ có **982.996** phần tử khác 0 (mật độ 0,3097%), được lưu dưới cấu trúc nén Compressed Sparse Row (CSR Matrix) gồm ba mảng:
-- `data` (float64): **7,50 MiB**
-- `indices` (int32): **3,75 MiB**
-- `indptr` (int32): **0,061 MiB**
-- **Tổng dung lượng ma trận CSR $M$**: **11,31 MiB**, tiết kiệm **99,53%** so với ma trận dày đặc `float64` kích thước $N \times V$ (**2,36 GiB**). (Lưu ý: hệ thống không dựng ma trận tương đồng đầy đủ $N \times N$ kích thước $15.871^2$ vốn tốn **1,88 GiB**.)
-- **Tối ưu truy vấn thời gian thực**: Trong `__init__`, `MovieRecommender` tính sẵn chuyển vị CSR `_tfidf_T = tfidf_matrix.T.tocsr()` (**11,33 MiB**, không lưu vào tệp `.joblib`), đưa tổng RAM hai ma trận thưa lúc phục vụ lên ~**22,64 MiB**. Khi truy vấn, phép nhân thưa `tfidf_matrix[idx].dot(_tfidf_T)` kết hợp `np.argpartition` giảm độ trễ tính toán trung vị từ **30,9 ms** xuống **3,0 ms** (benchmark xen kẽ 200 lần, nhanh gấp **10,3×**); đo trong container Docker đạt **1,6 ms** tính toán (p95 **2,0 ms**) và **8,9 ms** toàn HTTP (p95 **12,1 ms**).
+Ma trận đặc trưng TF-IDF kích thước $(23.373 \times 24.534)$ có **867.384** phần tử khác 0 (mật độ 0,1513%), được lưu dưới cấu trúc nén Compressed Sparse Row (CSR Matrix) gồm ba mảng:
+- `data` (float64): **6,62 MiB**
+- `indices` (int32): **3,31 MiB**
+- `indptr` (int32): **0,089 MiB**
+- **Tổng dung lượng ma trận CSR $M$**: **10,02 MiB**, tiết kiệm **99,77%** so với ma trận dày đặc `float64` kích thước $N \times V$ (**4,27 GiB**). (Lưu ý: hệ thống không dựng ma trận tương đồng đầy đủ $N \times N$ kích thước $23.373^2$ vốn tốn **4,07 GiB**.)
+- **Tối ưu truy vấn thời gian thực**: Trong `__init__`, `MovieRecommender` tính sẵn chuyển vị CSR `_tfidf_T = tfidf_matrix.T.tocsr()` (**10,02 MiB**, không lưu vào tệp `.joblib`), đưa tổng RAM hai ma trận thưa lúc phục vụ lên ~**20,04 MiB**. Khi truy vấn, phép nhân thưa `tfidf_matrix[idx].dot(_tfidf_T)` kết hợp `np.argpartition` giảm độ trễ tính toán trung vị từ **30,9 ms** xuống **3,0 ms** (benchmark xen kẽ 200 lần, nhanh gấp **10,3×**); đo trong container Docker đạt **1,6 ms** tính toán (p95 **2,0 ms**) và **8,9 ms** toàn HTTP (p95 **12,1 ms**).
 <!-- AUTO:END THIET_KE_CSR_MEMORY -->
 
 #### D. Thuật toán Tái xếp hạng Tăng cường Chất lượng (Quality Re-ranking)
@@ -112,28 +112,28 @@ $$P(y = 1 \mid \mathbf{x}) = \sigma(z) = \frac{1}{1 + e^{-z}} \quad (7)$$
 #### B. Cân bằng Trọng số Lớp trên Tập Huấn luyện Sạch & Hàm Mất mát
 
 <!-- AUTO:BEGIN THIET_KE_SENTIMENT_METRICS -->
-Tập dữ liệu sau lọc độ dài `word_count >= 10` gồm **14.524** bài (`total_reviews`), chia phân tầng 80/20 (`random_state=42`) trước khi loại bỏ các mẫu thiếu điểm/không đáng tin (`843` mẫu ở tập train và `201` mẫu ở tập test sạch). Tập huấn luyện sạch còn **10.776** mẫu gồm **8.201** bài tích cực (**76,1%**) và **2.575** bài tiêu cực (**23,9%**). Trọng số cân bằng lớp (`class_weight='balanced'`):
+Tập dữ liệu sau lọc độ dài `word_count >= 10` gồm **16.288** bài (`total_reviews`), chia phân tầng 80/20 (`random_state=42`) trước khi loại bỏ các mẫu thiếu điểm/không đáng tin (`1.267` mẫu ở tập train và `322` mẫu ở tập test sạch). Tập huấn luyện sạch còn **11.763** mẫu gồm **9.224** bài tích cực (**78,4%**) và **2.870** bài tiêu cực (**24,4%**). Trọng số cân bằng lớp (`class_weight='balanced'`):
 $$W_c = \frac{N_{\text{total}}}{2 \times N_c} \quad (8)$$
-$$\implies W_{\text{neg}} = \frac{10.776}{2 \times 2.575} \approx 2,092, \quad W_{\text{pos}} = \frac{10.776}{2 \times 8.201} \approx 0,657$$
+$$\implies W_{\text{neg}} = \frac{11.763}{2 \times 2.870} \approx 2,049, \quad W_{\text{pos}} = \frac{11.763}{2 \times 9.224} \approx 0,638$$
 
 Hàm mất mát Binary Cross-Entropy có trọng số kết hợp điều chuẩn $L_2$ (chuẩn hóa trung bình theo $N$, tương đương mục tiêu $\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_i L_i$ của scikit-learn chia cho $C \cdot N$) được tối ưu bằng giải thuật Quasi-Newton L-BFGS:
 $$\mathcal{L}(\mathbf{w}, b) = -\frac{1}{N} \sum_{i=1}^{N} \left[ W_1 y_i \ln(\sigma(z_i)) + W_0 (1 - y_i) \ln(1 - \sigma(z_i)) \right] + \frac{1}{2 C N} \|\mathbf{w}\|_2^2 \quad (9)$$
 
-#### C. Kết quả Nghiệm thu Định lượng — Biến thể B (Test sạch 2.704 mẫu, Test đầy đủ 2.905 mẫu, CV 5×3)
+#### C. Kết quả Nghiệm thu Định lượng — Biến thể B (Test sạch 2.936 mẫu, Test đầy đủ 3.258 mẫu, CV 5×3)
 
-| Chỉ số đo lường | Tập test sạch (chính, 2.704 mẫu) | Tập test đầy đủ (phụ, 2.905 mẫu) | CV 5 fold × 3 lần lặp (tập sạch) | Rào chắn hồi quy SLA |
+| Chỉ số đo lường | Tập test sạch (chính, 2.936 mẫu) | Tập test đầy đủ (phụ, 3.258 mẫu) | CV 5 fold × 3 lần lặp (tập sạch) | Rào chắn hồi quy SLA |
 | :--- | :---: | :---: | :---: | :---: |
-| **Accuracy** | **85,39%** | 84,61% | `0,8513 ± 0,0066` | `>= 0,83` |
-| **Balanced Accuracy** | **81,23%** | 80,56% | `0,8182 ± 0,0075` | `>= 0,79` |
-| **Macro F1-Score** | **80,40%** | 78,87% | `0,8042 ± 0,0080` | `>= 0,78` |
-| **Weighted F1-Score** | **85,58%** | 85,00% | — | — |
-| **ROC-AUC Score** | **0,9061** | 0,8982 | `0,9086 ± 0,0042` | `>= 0,89` |
+| **Accuracy** | **86,27%** | 85,57% | `0,8605 ± 0,0063` | `>= 0,83` |
+| **Balanced Accuracy** | **82,25%** | 81,56% | `0,8208 ± 0,0088` | `>= 0,79` |
+| **Macro F1-Score** | **81,72%** | 80,00% | `0,8146 ± 0,0082` | `>= 0,78` |
+| **Weighted F1-Score** | **86,38%** | 85,90% | — | — |
+| **ROC-AUC Score** | **0,9178** | 0,9096 | `0,9138 ± 0,0067` | `>= 0,89` |
 
-**Chi tiết hiệu năng từng lớp trên tập test sạch (2.704 mẫu):**
-- **Lớp Tiêu cực (Negative — 644 mẫu test)**: Precision = **67,9%** (`0,6791`); Recall = **73,3%** (`472/644`); F1-Score = **70,5%** (`0,7050`).
-- **Lớp Tích cực (Positive — 2.060 mẫu test)**: Precision = **91,4%** (`0,9144`); Recall = **89,2%** (`1.837/2.060`); F1-Score = **90,3%** (`0,9029`).
-- **Ma trận nhầm lẫn (Clean Test)**: `TN = 472`, `FP = 172` (tổng 644 âm), `FN = 223`, `TP = 1.837` (tổng 2.060 dương).
-- **Dung lượng tệp mô hình**: **189,54 KB** (`models/sentiment_pipeline.joblib`, `scikit-learn 1.9.1`).
+**Chi tiết hiệu năng từng lớp trên tập test sạch (2.936 mẫu):**
+- **Lớp Tiêu cực (Negative — 718 mẫu test)**: Precision = **70,9%** (`0,7092`); Recall = **74,4%** (`534/718`); F1-Score = **72,6%** (`0,7260`).
+- **Lớp Tích cực (Positive — 2.218 mẫu test)**: Precision = **91,6%** (`0,9157`); Recall = **90,1%** (`1.999/2.218`); F1-Score = **90,8%** (`0,9084`).
+- **Ma trận nhầm lẫn (Clean Test)**: `TN = 534`, `FP = 184` (tổng 718 âm), `FN = 219`, `TP = 1.999` (tổng 2.218 dương).
+- **Dung lượng tệp mô hình**: **476,01 KB** (`models/sentiment_pipeline.joblib`, `scikit-learn 1.9.1`).
 <!-- AUTO:END THIET_KE_SENTIMENT_METRICS -->
 
 ---

@@ -21,7 +21,7 @@
 
 ## 1. Tổng quan dự án
 
-**Movie and TV Show Data Lakehouse Platform** là hệ thống kỹ thuật dữ liệu và học máy hoàn chỉnh theo kiến trúc **Medallion Lakehouse (Bronze → Silver → Gold)** trên **15.871 tác phẩm (15.421 phim điện ảnh, 450 phim bộ TV)** thu thập từ TMDb REST API (hỗ trợ DuckDB + Delta Lake và Pandas), triển khai hai mô hình học máy thời gian thực qua REST API Flask/Gunicorn + SQLite ẩn danh đóng gói Docker kèm Caddy HTTPS, dịch vụ làm mới `refresher` và giao diện Web tĩnh CSP-nghiêm ngặt tại `/`.
+**Movie and TV Show Data Lakehouse Platform** là hệ thống kỹ thuật dữ liệu và học máy hoàn chỉnh theo kiến trúc **Medallion Lakehouse (Bronze → Silver → Gold)** trên **23.373 tác phẩm (22.298 phim điện ảnh, 1.075 phim bộ TV)** thu thập từ TMDb REST API (hỗ trợ DuckDB + Delta Lake và Pandas), triển khai hai mô hình học máy thời gian thực qua REST API Flask/Gunicorn + SQLite ẩn danh đóng gói Docker kèm Caddy HTTPS, dịch vụ làm mới `refresher` và giao diện Web tĩnh CSP-nghiêm ngặt tại `/`.
 
 ---
 
@@ -41,9 +41,9 @@ flowchart TD
         Gold["GOLD LAYER<br/>(Feature Store 20 cột, Metadata Soup 0% null)"]
     end
 
-    subgraph T3 ["3. MACHINE LEARNING & MODELS (Scikit-learn 1.9.1 + SciPy CSR)"]
-        Recommender["Content-Based Recommender<br/>(TF-IDF 20.000 terms + CSR M & M.T + argpartition)"]
-        Sentiment["Sentiment Analysis Classifier (Biến thể B)<br/>(Negation-Preserving TF-IDF + Balanced LR)"]
+    subgraph T3 ["3. MACHINE LEARNING & MODELS (Scikit-learn 1.9.1 + SciPy CSR + Dense float16)"]
+        Recommender["Hybrid Content Recommender (M2)<br/>(25% BGE-small float16 + 75% Multi-Field CSR + Tone Filter)"]
+        Sentiment["Sentiment Analysis Classifier (M1)<br/>(Negation-Scope NOT_ + Word 1-3 + Balanced LR)"]
     end
 
     subgraph T4 ["4. SERVING & DUAL-PATH CONSUMPTION (Docker + Gunicorn + Flask)"]
@@ -77,7 +77,7 @@ flowchart TD
 | **Ingestion Layer** | Python 3.14, TMDb REST API, Requests | Thu thập đa nguồn gồm **4 nhóm phân loại chính** (19 Genres, 11 Keywords, 10 Regional Cinema, 3 Eras) và **6 luồng nền tảng** (Popular, All-Time Classics, Weekly Trending, Hidden Gems, Anime, TV Series); bộ lọc chất lượng thích ứng, Schema Guard (`bronze_schema.py`), đồng bộ CSV→Parquet (`bronze_sync.py`) và kiểm toán (`validate_bronze.py`). |
 | **Storage & ETL Layer** | DuckDB 2.0.1, Delta Lake (`deltalake` 1.7.0), Pandas 3.0.5, PyArrow 25.0.1, Apache Parquet (Snappy) | Hỗ trợ song song `--engine duckdb` (SQL + bảng Delta ACID `MERGE` / Time Travel không cần JVM, 100% parity `MD5`) và `--engine pandas` dự phòng; khử trùng lặp 100% theo `id`/`review_id`; phẳng hóa JSON (`genres_clean`, `top_cast_clean`, `director_clean`, `writers_producers_clean`, `keywords_clean`); gắn nhãn `unlabeled` cho review thiếu điểm. *(Cấu hình PySpark/Iceberg cho cụm lớn lưu trữ tại `docs/future/spark_session.py`, không import vào luồng chính; xem hướng dẫn nối Power BI Desktop tại [docs/powerbi.md](docs/powerbi.md).)* |
 | **Gold Feature Store** | Pandas, PyArrow Parquet | Hợp nhất `silver_movies`, `silver_credits`, `silver_keywords` thành `gold_movies_features.parquet` (20 cột, 0% null `metadata_soup` theo công thức V2). |
-| **Machine Learning Tier** | Scikit-learn 1.9.1, SciPy CSR, Joblib | 1. **Recommender**: TF-IDF (20.000 đặc trưng, n-gram 1–2, sublinear TF), tính sẵn chuyển vị CSR `_tfidf_T` trong RAM + `np.argpartition`, tái xếp hạng `0,90 Sim + 0,08 Rating + 0,02 Pop`.<br/>2. **Sentiment (Biến thể B)**: TF-IDF (10.000 đặc trưng, giữ lại 11 từ phủ định `not, no, never, ...`) + `LogisticRegression(class_weight='balanced')`, loại mẫu thiếu điểm khỏi tập huấn luyện, kiểm định chéo 5×3 (`evaluate_sentiment_cv.py`). |
+| **Machine Learning Tier** | Scikit-learn 1.9.1, SciPy CSR, NumPy (`float16`), Joblib | 1. **Recommender (M2 Hybrid)**: Kết hợp `25%` vector ngữ nghĩa dày đặc `bge-small-en-v1.5` (`recommender_dense_fp16.npy`, `17,12 MiB` `float16`, chỉ dùng `numpy` lúc phục vụ) + `75%` Multi-Field CSR (`24.534` đặc trưng có tiền tố thực thể `dir_`/`genre_`/`kw_`/`cast_`/`wr_`/`era_`) + lọc tương thích tông màu + Bayesian `m=50` & `log1p(vote_count)`, độ trễ `< 4 ms` (SLA `< 25 ms`).<br/>2. **Sentiment (M1)**: Gắn phạm vi phủ định `NOT_` (`text_features.py`) + TF-IDF n-gram `(1,3)` (`25.000` đặc trưng) + `LogisticRegression(class_weight='balanced', C=2.0)`, loại mẫu thiếu điểm khỏi tập huấn luyện, kiểm định chéo 5×3 (`evaluate_sentiment_cv.py`). |
 | **Serving & MLOps** | Flask 3.1.3, Gunicorn 27.0.1, SQLite (`user_store.py`), Docker (`python:3.14-slim`), Caddy HTTPS | REST API đầy đủ (tìm kiếm, gợi ý nội dung & gợi ý cá nhân hóa lai `/api/recommend/personal`, phản hồi/watchlist ẩn danh, phân tích cảm xúc, hot-reload `/api/admin/reload`, `/api/health` mở rộng); giới hạn tốc độ theo IP, cờ `FAST_PATH_ALLOW_WRITE=false` mặc định cho bản công khai, Web UI di động tại `/` + trang quyền riêng tư `/privacy`, quản lý phiên bản & rollback (`model_registry.py`), sao lưu/khôi phục (`tools/backup_restore.py`) và triển khai HTTPS (`docker-compose.prod.yml`). |
 
 *(Lưu ý về thư mục `.agents/` và các tệp `AGENTS.md`: đây là cấu hình quy trình phát triển có hỗ trợ tác tử AI theo vai trò — không phải hệ thống đa tác tử chạy lúc vận hành.)*
@@ -87,21 +87,21 @@ flowchart TD
 ## 4. Quy mô dữ liệu và chỉ số kiểm toán (đồng bộ tự động từ `docs/facts.json`)
 
 <!-- AUTO:BEGIN README_METRICS -->
-- **Bronze Layer (`data/raw/bronze_manifest.json` — 93.973 bản ghi thô trên 6 bảng)**:
-  - `movies_metadata`: 15.871 bản ghi (21 cột, 6.696,36 KB Parquet / 17.830,15 KB CSV).
-  - `credits`: 15.871 bản ghi (3 cột, 19.557,09 KB Parquet / 66.394,05 KB CSV).
-  - `keywords`: 15.871 bản ghi (2 cột, 1.994,31 KB Parquet / 6.475,51 KB CSV).
-  - `links` & `ratings` *(dữ liệu giả lập tương thích lược đồ, không dùng ở Silver/Gold)*: cùng 15.871 bản ghi.
-  - `reviews`: 14.618 bản ghi (6 cột, 13.831,14 KB Parquet / 21.591,35 KB CSV).
-  - Tổng dung lượng Bronze: **41,54 MB** Parquet Snappy so với **110,38 MB** CSV (tiết kiệm **62,37%**).
-- **Silver Layer (`data/silver/silver_manifest.json` — 62.231 bản ghi sạch trên 4 bảng)**:
-  - `silver_movies` (15.871 dòng, 24 cột, 7.269,53 KB), `silver_credits` (7 cột, 22.069,11 KB), `silver_keywords` (3 cột, 3.023,39 KB).
-  - `silver_reviews`: 14.618 dòng (8 cột, 13.839,75 KB), gồm **13.544** bài có điểm (10.300 dương ≈ 76,0% / 3.244 âm ≈ 23,9%) và **1.074** bài `unlabeled` (thiếu điểm người dùng từ TMDb).
-  - Tổng dung lượng Silver: **45,12 MB** Parquet so với **117,01 MB** CSV (tiết kiệm **61,44%**).
+- **Bronze Layer (`data/raw/bronze_manifest.json` — 133.258 bản ghi thô trên 6 bảng)**:
+  - `movies_metadata`: 23.373 bản ghi (21 cột, 9.718,40 KB Parquet / 25.611,74 KB CSV).
+  - `credits`: 23.373 bản ghi (3 cột, 29.692,80 KB Parquet / 101.692,30 KB CSV).
+  - `keywords`: 23.373 bản ghi (2 cột, 2.517,40 KB Parquet / 8.144,18 KB CSV).
+  - `links` & `ratings` *(dữ liệu giả lập tương thích lược đồ, không dùng ở Silver/Gold)*: cùng 23.373 bản ghi.
+  - `reviews`: 16.393 bản ghi (6 cột, 15.387,08 KB Parquet / 24.006,99 KB CSV).
+  - Tổng dung lượng Bronze: **56,63 MB** Parquet Snappy so với **156,78 MB** CSV (tiết kiệm **63,88%**).
+- **Silver Layer (`data/silver/silver_manifest.json` — 86.512 bản ghi sạch trên 4 bảng)**:
+  - `silver_movies` (23.373 dòng, 24 cột, 10.530,84 KB), `silver_credits` (7 cột, 33.674,65 KB), `silver_keywords` (3 cột, 3.804,10 KB).
+  - `silver_reviews`: 16.393 dòng (8 cột, 15.396,21 KB), gồm **15.173** bài có điểm (11.557 dương ≈ 76,2% / 3.616 âm ≈ 23,8%) và **1.220** bài `unlabeled` (thiếu điểm người dùng từ TMDb).
+  - Tổng dung lượng Silver: **61,92 MB** Parquet so với **166,42 MB** CSV (tiết kiệm **62,79%**).
 - **Gold Layer & Machine Learning (`data/gold/gold_manifest.json`, `models/sentiment_metrics.json`)**:
-  - `gold_movies_features.parquet`: **15.871** bộ phim × **20** cột (15.171,94 KB ≈ 14,82 MB Parquet / 29,87 MB CSV, tỷ lệ rỗng `metadata_soup`: **0,0%**).
-  - **Content-Based Recommender**: TF-IDF 20.000 đặc trưng, ma trận thưa CSR `15.871 × 20.000` chiếm **11,31 MiB** (`data` 7,50 MiB + `indices` 3,75 MiB + `indptr` 0,061 MiB; cộng thêm `_tfidf_T` lúc phục vụ tổng ~**22,64 MiB**), tiết kiệm **99,53%** so với ma trận dày 2,36 GiB. Độ trễ đo trong container Docker (`localhost:5000`, 100 lần sau 5 warmup): tính toán Recommender **1,6 ms** (p95 **2,0 ms**), toàn HTTP `/api/recommend` **8,9 ms** (p95 **12,1 ms**); benchmark xen kẽ 200 lần giảm từ **30,9 ms → 3,0 ms** (nhanh gấp **10,3×**).
-  - **Sentiment Classifier (Biến thể B — giữ 11 từ phủ định, bỏ nhãn không đáng tin khỏi train)**: lọc `word_count >= 10` còn **14.524** bài (`total_reviews` trong JSON); huấn luyện trên **10.776** mẫu sạch (bỏ 843 mẫu không đáng tin). Trên **tập test sạch (2.704 mẫu)**: Accuracy **85,39%**, Balanced Accuracy **81,23%**, Macro F1 **80,40%**, ROC-AUC **0,9061**, F1 lớp âm **70,50%**. Trên **tập test đầy đủ (2.905 mẫu)**: Macro F1 **78,87%**, ROC-AUC **0,8982**. Kiểm định chéo **5 fold × 3 lần lặp** trên tập sạch: Accuracy **0,8513 ± 0,0066**, Macro F1 **0,8042 ± 0,0080**, Balanced Accuracy **0,8182 ± 0,0075**, ROC-AUC **0,9086 ± 0,0042**.
+  - `gold_movies_features.parquet`: **23.373** bộ phim × **20** cột (22.117,24 KB ≈ 21,60 MB Parquet / 42,93 MB CSV, tỷ lệ rỗng `metadata_soup`: **0,0%**).
+  - **Content-Based Recommender**: TF-IDF 24.534 đặc trưng, ma trận thưa CSR `23.373 × 24.534` chiếm **10,02 MiB** (`data` 6,62 MiB + `indices` 3,31 MiB + `indptr` 0,089 MiB; cộng thêm `_tfidf_T` lúc phục vụ tổng ~**20,04 MiB**), tiết kiệm **99,77%** so với ma trận dày 4,27 GiB. Độ trễ đo trong container Docker (`localhost:5000`, 100 lần sau 5 warmup): tính toán Recommender **1,6 ms** (p95 **2,0 ms**), toàn HTTP `/api/recommend` **8,9 ms** (p95 **12,1 ms**); benchmark xen kẽ 200 lần giảm từ **30,9 ms → 3,0 ms** (nhanh gấp **10,3×**).
+  - **Sentiment Classifier (Biến thể B — giữ 11 từ phủ định, bỏ nhãn không đáng tin khỏi train)**: lọc `word_count >= 10` còn **16.288** bài (`total_reviews` trong JSON); huấn luyện trên **11.763** mẫu sạch (bỏ 1.267 mẫu không đáng tin). Trên **tập test sạch (2.936 mẫu)**: Accuracy **86,27%**, Balanced Accuracy **82,25%**, Macro F1 **81,72%**, ROC-AUC **0,9178**, F1 lớp âm **72,60%**. Trên **tập test đầy đủ (3.258 mẫu)**: Macro F1 **80,00%**, ROC-AUC **0,9096**. Kiểm định chéo **5 fold × 3 lần lặp** trên tập sạch: Accuracy **0,8605 ± 0,0063**, Macro F1 **0,8146 ± 0,0082**, Balanced Accuracy **0,8208 ± 0,0088**, ROC-AUC **0,9138 ± 0,0067**.
   - **Độ trễ Serving API (trong container Docker, Gunicorn 1 worker × 4 threads)**: `/api/search` **12,3 ms** (p95 18,6 ms), `/api/sentiment` **5,7 ms** (p95 7,4 ms).
 <!-- AUTO:END README_METRICS -->
 
@@ -178,9 +178,9 @@ curl -X POST http://localhost:5000/api/sentiment \
 ## 6. Hạn chế chính (tóm tắt)
 
 Chi tiết phân tích định lượng và hướng phát triển xem tại Mục 2.3 của [docs/THIET_KE_KY_THUAT_KHOA_LUAN.md](docs/THIET_KE_KY_THUAT_KHOA_LUAN.md):
-- **Ngữ nghĩa tuyến tính Sentiment**: Dù Biến thể B cải thiện rõ trên CV 5×3 (`Macro F1 0,8042`, `ROC-AUC 0,9086`), mô hình TF-IDF + Logistic Regression vẫn đạt `3/7` trên kịch bản khó và `7/20` trên bộ câu phủ định ngắn (chuyển lỗi từ câu phủ định âm sang câu phủ định dương), chưa xử lý tốt mỉa mai ẩn dụ và phủ định khoảng cách xa.
-- **Chất lượng dữ liệu & nhãn**: Nhãn cảm xúc suy từ ngưỡng `rating >= 6,0` (còn 1.074 review thiếu điểm `unlabeled`), chia train/test theo review chưa nhóm theo phim, ~7,11% phim thiếu `keywords_clean`, `links.csv`/`ratings.csv` là dữ liệu giả lập không dùng ở Silver/Gold.
-- **Gợi ý nội dung & cá nhân hóa lai**: `/api/recommend/<id>` (`0,90/0,08/0,02`) gặp hiện tượng mù tông màu (*Interstellar* → *Holiday on Mars*, *Inception* → phim hoạt hình về giấc mơ) và `popularity/100` bão hòa ở 136 phim; `/api/recommend/personal` (`0,50/0,25/0,25`, TMDb Bayesian + `log1p(vote_count)`) đạt `NDCG@10 = 0,0709`, **tương đương** `most_popular_train_only` (`0,0729`) chứ không vượt (khác ở độ phủ `5,28%` vs `1,10%`, đa dạng `0,9332` vs `0,9688`, còn nguy cơ rò rỉ tích lũy từ `vote_count`). Chưa triển khai lọc cộng tác trên dữ liệu người dùng thật; phim mới từ Fast-Path trả `NOT_IN_MODEL_YET` cho đến lần chạy `refresh_pipeline.py` + hot reload kế tiếp.
+- **Ngữ nghĩa tuyến tính Sentiment (M1)**: Dù M1 (`Negation-Scope NOT_` + Word `(1,3)` + Balanced LR) nâng Clean Test lên `Macro F1 81,72%`, `ROC-AUC 0,9178` (`CV 5×3 Macro F1 0,8146 ± 0,0082`, `ROC-AUC 0,9138 ± 0,0067`) và tăng phủ định ngắn từ `7/20 → 13/20`, mô hình tuyến tính vẫn đạt `3/7` trên kịch bản mỉa mai/tương phản dài; thử nghiệm Zero-Shot Transformer ONNX INT8 (Pha M2) đạt `18/20` câu ngắn nhưng tụt mạnh trên review TMDb dài (`Macro F1 75,85%`, trễ `88,2 ms`) nên chưa triển khai khi chưa fine-tune có giám sát trên GPU.
+- **Chất lượng dữ liệu & nhãn**: Nhãn cảm xúc suy từ ngưỡng `rating >= 6,0` (còn `1.220` review thiếu điểm `unlabeled`), chia train/test theo review chưa nhóm theo phim, `12,12%` tác phẩm (`2.833`) thiếu `keywords_clean`, `links.csv`/`ratings.csv` là dữ liệu giả lập không dùng ở Silver/Gold.
+- **Gợi ý nội dung & cá nhân hóa lai (M2)**: Recommender M2 (`alpha=0,25` BGE-small + Multi-Field CSR + lọc tông màu) đã khắc phục mù tông màu (*Interstellar* → *The Martian*, *Dune*; *Inception* → *Interstellar*, *Tenet*) và loại bỏ bão hòa `popularity/100` bằng `log1p(vote_count)`; trên mốc lịch sử v2.0 MovieLens (`15.871` tác phẩm), `/api/recommend/personal` đạt `NDCG@10 = 0,0709` (tương đương `most_popular_train_only` `0,0729`, độ phủ `5,28%` vs `1,10%`), còn trên mốc `23.373` tác phẩm (độ phủ MovieLens tăng lên `57,35%`), M2 nâng `Personal NDCG@10` lên `0,0803` (`HR@10 = 0,3851`). Chưa triển khai lọc cộng tác trên dữ liệu người dùng thật; phim mới từ Fast-Path trả `NOT_IN_MODEL_YET` cho đến lần chạy `refresh_pipeline.py` + hot reload kế tiếp.
 - **Hạ tầng cục bộ**: `docs/future/spark_session.py` chỉ là cấu hình tham khảo cho cụm lớn, không import vào luồng chính.
 - **Tài liệu chuyên sâu v2**:
   - [docs/LIMITATIONS.md](docs/LIMITATIONS.md) — Danh sách đầy đủ hạn chế định lượng (phủ định 7/20, định nghĩa đếm trùng tựa đề 520/1.105, MovieLens intersection bias, chưa dùng lọc cộng tác).

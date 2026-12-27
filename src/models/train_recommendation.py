@@ -29,18 +29,25 @@ ITEM_TO_ITEM_WEIGHTS = (0.90, 0.08, 0.02)
 #   see docs/LIMITATIONS.md for cumulative vote_count temporal leakage caveat).
 PERSONAL_HYBRID_WEIGHTS = (0.50, 0.25, 0.25)
 PERSONAL_BAYES_PRIOR_M = 50.0
+# M2 Hybrid Dense Semantic + M1 Multi-Field CSR blending weight (validated on MovieLens @10)
+DENSE_HYBRID_ALPHA = 0.25
 
 
 class MovieRecommender:
-    def __init__(self, vectorizer=None, tfidf_matrix=None, movies_df=None):
+    def __init__(self, vectorizer=None, tfidf_matrix=None, movies_df=None, dense_embeddings=None, dense_alpha: float = DENSE_HYBRID_ALPHA):
         self.vectorizer = vectorizer
         self.tfidf_matrix = tfidf_matrix
         self._tfidf_T = tfidf_matrix.T.tocsr() if tfidf_matrix is not None else None
+        self._dense_f32 = None
+        self._dense_alpha = 0.0
         self._quality = None
         self._personal_bayes_rating = None
         self._personal_log_votecount = None
         if movies_df is not None:
             self.movies_df = movies_df.reset_index(drop=True)
+            if dense_embeddings is not None and len(dense_embeddings) == len(self.movies_df):
+                self._dense_f32 = np.ascontiguousarray(dense_embeddings, dtype=np.float32)
+                self._dense_alpha = float(dense_alpha)
             self._build_indices()
             vote_avg = self.movies_df["vote_average"].fillna(0.0).to_numpy(dtype=np.float64)
             vote_cnt = self.movies_df["vote_count"].fillna(0.0).to_numpy(dtype=np.float64)
@@ -119,7 +126,12 @@ class MovieRecommender:
 
         start_t = time.time()
         # Sparse matrix dot product: (1 x N) . (N x M) = (1 x M) using precomputed CSR transpose
-        sim_vector = self.tfidf_matrix[target_idx].dot(self._tfidf_T).toarray().ravel()
+        sim_csr = self.tfidf_matrix[target_idx].dot(self._tfidf_T).toarray().ravel()
+        if self._dense_f32 is not None and self._dense_alpha > 0.0:
+            sim_dense = self._dense_f32.dot(self._dense_f32[target_idx]).astype(np.float64)
+            sim_vector = self._dense_alpha * sim_dense + (1.0 - self._dense_alpha) * sim_csr
+        else:
+            sim_vector = sim_csr
 
         # Zero out the query movie itself
         sim_vector[target_idx] = -1.0
@@ -228,7 +240,18 @@ class MovieRecommender:
             if norm > 0:
                 prof = prof / norm
 
-            sim_vector = np.asarray(self.tfidf_matrix.dot(prof)).ravel()
+            sim_csr = np.asarray(self.tfidf_matrix.dot(prof)).ravel()
+            if self._dense_f32 is not None and self._dense_alpha > 0.0:
+                d_prof = self._dense_f32[liked_indices].mean(axis=0)
+                if disliked_indices:
+                    d_prof = d_prof - 0.25 * self._dense_f32[disliked_indices].mean(axis=0)
+                d_norm = np.linalg.norm(d_prof)
+                if d_norm > 0:
+                    d_prof = d_prof / d_norm
+                sim_dense = self._dense_f32.dot(d_prof).astype(np.float64)
+                sim_vector = self._dense_alpha * sim_dense + (1.0 - self._dense_alpha) * sim_csr
+            else:
+                sim_vector = sim_csr
             w_sim, w_rat, w_pop = weights
             quality = w_rat * self._personal_bayes_rating + w_pop * self._personal_log_votecount
             final_scores = w_sim * sim_vector + quality
@@ -357,8 +380,15 @@ def train_recommender():
     print(f"Saved: {tfidf_artifact_path} ({size_tfidf_kb} KB)")
     print(f"Saved: {index_artifact_path} ({size_idx_kb} KB)")
 
-    # Run Demonstration Tests
-    recommender = MovieRecommender(vectorizer, tfidf_matrix, df_inference)
+    # Run Demonstration Tests (attach M2 dense embeddings if aligned)
+    dense_path = os.path.join(MODELS_DIR, "recommender_dense_fp16.npy")
+    dense_emb = None
+    if os.path.exists(dense_path):
+        cand_dense = np.load(dense_path)
+        if cand_dense.shape[0] == len(df_inference):
+            dense_emb = cand_dense
+            print(f"Loaded aligned M2 dense embeddings: {dense_path} {dense_emb.shape} (alpha={DENSE_HYBRID_ALPHA})")
+    recommender = MovieRecommender(vectorizer, tfidf_matrix, df_inference, dense_embeddings=dense_emb)
     test_queries = ["The Dark Knight", "Princess Mononoke", "Parasite"]
 
     print("\n" + "="*70)

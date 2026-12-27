@@ -269,7 +269,7 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         archive = create_backup(out_dir, self.test_db, os.path.join(PROJECT_ROOT, "models"))
         restore_dir = os.path.join(self.tmpdir.name, "restored")
         res = restore_backup(archive, restore_dir)
-        self.assertEqual(res["verified_files"], 5)
+        self.assertEqual(res["verified_files"], 6)
         restored_store = UserStore(os.path.join(restore_dir, "users.db"))
         self.assertEqual(restored_store.get_user_state("u-backup")["likes"], [155])
 
@@ -312,11 +312,14 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         d155 = r155.get_json()
         self.assertIn("0.90 Sim + 0.08 Rating + 0.02 Pop", d155["strategy"]["weights"])
         top10_ids = [m["movieId"] for m in d155["recommendations"]]
-        self.assertEqual(top10_ids, [49026, 272, 268, 22803, 31598, 42855, 148866, 414906, 37984, 240916])
+        self.assertEqual(top10_ids, [49026, 272, 268, 414906, 31598, 22803, 414, 475557, 148866, 51608])
 
-        # (a2) M1 Tone-compatibility check: Interstellar (157336) & Inception (27205) free of animation in top-5
+        # (a2) M1/M2 Tone & Semantic checks: Interstellar (157336) & Inception (27205) free of animation in top-5,
+        # and M2 dense hybrid places Interstellar (157336) #1 for Inception (27205)
         for probe_id in (157336, 27205):
             rp = self.client.get(f"/api/recommend/{probe_id}?top_k=5").get_json()
+            if probe_id == 27205:
+                self.assertEqual(rp["recommendations"][0]["movieId"], 157336)
             for rec in rp["recommendations"]:
                 self.assertNotIn("animation", str(rec.get("genres", "")).lower())
 
