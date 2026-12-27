@@ -8,7 +8,7 @@ Tài liệu này được ghi và commit **trước** khi chạy các thực ngh
 
 - **Bộ dữ liệu**: MovieLens `ml-latest-small` (GroupLens Research, chỉ dùng đánh giá phi thương mại, không commit).
   - Kiểm tra thực tế thư mục `data/external/ml-latest-small/`: chỉ có `links.csv`, `movies.csv`, `ratings.csv`, `tags.csv`, `README.txt` — **không có Tag Genome**. Do đó loại bỏ hoàn toàn phần đánh giá bằng tag genome.
-- **Độ phủ khớp nối**: `5.005 / 9.724` phim (`51,47%`), `82.247 / 100.836` lượt đánh giá (`81,57%`), **`600` người dùng** có `>= 5` tương tác dương (`rating >= 4,0`).
+- **Độ phủ khớp nối**: `4.985 / 9.724` phim (`51,26%`), `82.166 / 100.836` lượt đánh giá (`81,48%`) sau khi loại 20 ID phim bộ TV (`media_type='tv'`) bị trùng số với `tmdbId` phim điện ảnh, **`600` người dùng** có `>= 5` tương tác dương (`rating >= 4,0`).
 - **Phân hoạch theo thời gian cố định** (`seed = 42`): mỗi người dùng chia `60%` train / `20%` validation / `20%` test theo `timestamp` tăng dần (`tests/baselines/recsys_split_meta.json`).
 
 ---

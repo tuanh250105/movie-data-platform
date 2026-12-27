@@ -140,6 +140,13 @@ def fetch_and_cache_movie_on_demand(
 
     # Fast-Path check: Return immediately without disk writes if ID already known in Bronze
     if movie_id in _known_ids:
+        existing_mt = _known_media_types.get(movie_id, "")
+        if existing_mt and existing_mt != media_type:
+            print(
+                f"[On-Demand Guard] Skipped cross-media_type conflict for id={movie_id} "
+                f"(existing={existing_mt}, incoming={media_type})."
+            )
+            return None
         print(
             f"[On-Demand] Movie ID {movie_id} ('{top_item.get('title') or top_item.get('name')}') "
             "already exists in Bronze. Returning cached record."
