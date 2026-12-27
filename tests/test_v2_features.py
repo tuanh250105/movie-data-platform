@@ -312,7 +312,13 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         d155 = r155.get_json()
         self.assertIn("0.90 Sim + 0.08 Rating + 0.02 Pop", d155["strategy"]["weights"])
         top10_ids = [m["movieId"] for m in d155["recommendations"]]
-        self.assertEqual(top10_ids, [49026, 272, 414906, 268, 40662, 2098, 364, 14919, 22803, 736073])
+        self.assertEqual(top10_ids, [49026, 272, 268, 22803, 31598, 42855, 148866, 414906, 37984, 240916])
+
+        # (a2) M1 Tone-compatibility check: Interstellar (157336) & Inception (27205) free of animation in top-5
+        for probe_id in (157336, 27205):
+            rp = self.client.get(f"/api/recommend/{probe_id}?top_k=5").get_json()
+            for rec in rp["recommendations"]:
+                self.assertNotIn("animation", str(rec.get("genres", "")).lower())
 
         # (b) /api/recommend/personal uses 0.50/0.25/0.25 (TMDb Bayesian + log1p vote_count)
         self.assertEqual(self.client.post("/api/feedback", json={"movieId": 155, "action": "like"}).status_code, 200)
