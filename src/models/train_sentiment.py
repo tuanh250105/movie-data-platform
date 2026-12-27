@@ -20,6 +20,12 @@ from sklearn.model_selection import train_test_split
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer
+
+try:
+    from .text_features import transform_negation_corpus
+except ImportError:
+    from text_features import transform_negation_corpus
 from sklearn.metrics import (
     accuracy_score,
     balanced_accuracy_score,
@@ -80,18 +86,20 @@ def get_unreliable_mask(df: pd.DataFrame, flags_path: str) -> np.ndarray:
 
 
 def build_sentiment_pipeline(stop_words=None) -> Pipeline:
-    """Builds the TF-IDF + Balanced Logistic Regression pipeline."""
+    """Builds the M1 Negation-Scope TF-IDF Word (1,3) + Balanced Logistic Regression (C=2.0) pipeline."""
     if stop_words is None:
         stop_words = SENTIMENT_STOP_WORDS
     return Pipeline([
+        ("neg_scope", FunctionTransformer(transform_negation_corpus, validate=False)),
         (
             "tfidf",
             TfidfVectorizer(
-                max_features=10000,
-                ngram_range=(1, 2),
-                min_df=3,
+                max_features=25000,
+                ngram_range=(1, 3),
+                min_df=2,
                 sublinear_tf=True,
                 stop_words=stop_words,
+                token_pattern=r"(?u)\b[A-Za-z_]{2,}\b",
             ),
         ),
         (
@@ -100,7 +108,7 @@ def build_sentiment_pipeline(stop_words=None) -> Pipeline:
                 class_weight="balanced",
                 max_iter=1000,
                 random_state=RANDOM_STATE,
-                C=1.0,
+                C=2.0,
                 solver="lbfgs",
             ),
         ),

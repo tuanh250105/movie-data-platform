@@ -6,11 +6,14 @@ Outputs: models/recommender_tfidf.joblib & models/recommender_index.joblib
 """
 
 import os
+import re
 import time
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.sparse import hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.preprocessing import normalize
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GOLD_DIR = os.getenv("GOLD_DIR", os.path.join(PROJECT_ROOT, "data", "gold"))
@@ -43,11 +46,6 @@ class MovieRecommender:
             vote_cnt = self.movies_df["vote_count"].fillna(0.0).to_numpy(dtype=np.float64)
             pop = self.movies_df["popularity"].fillna(0.0).to_numpy(dtype=np.float64)
 
-            # Item-to-item quality vector (0.90 / 0.08 / 0.02)
-            norm_rating = np.clip(vote_avg / 10.0, 0.0, 1.0)
-            norm_pop = np.clip(pop / 100.0, 0.0, 1.0)
-            self._quality = ITEM_TO_ITEM_WEIGHTS[1] * norm_rating + ITEM_TO_ITEM_WEIGHTS[2] * norm_pop
-
             # Personal hybrid quality components: Bayesian TMDb rating (m=50) + normalized log1p(vote_count)
             valid_r = vote_cnt > 0
             global_mean = float(np.average(vote_avg[valid_r], weights=vote_cnt[valid_r])) if valid_r.any() else 6.5
@@ -56,6 +54,22 @@ class MovieRecommender:
             log_vc = np.log1p(vote_cnt)
             max_log_vc = float(log_vc.max()) if len(log_vc) > 0 else 1.0
             self._personal_log_votecount = log_vc / max(1e-9, max_log_vc)
+
+            # M1 Item-to-item quality vector: Bayesian rating + log1p(vote_count) (eliminates popularity/100 saturation)
+            self._quality = (
+                ITEM_TO_ITEM_WEIGHTS[1] * self._personal_bayes_rating
+                + ITEM_TO_ITEM_WEIGHTS[2] * self._personal_log_votecount
+            )
+
+            # M1 precomputed genre/tone masks (< 0.1 ms per query) to eliminate sub-genre tone blindness
+            genres_l = self.movies_df["genres_clean"].fillna("").astype(str).str.lower()
+            self._is_anim = genres_l.str.contains("animation", regex=False).to_numpy()
+            self._is_fam = genres_l.str.contains("family", regex=False).to_numpy()
+            self._is_com = genres_l.str.contains("comedy", regex=False).to_numpy()
+            self._is_act_crime = genres_l.str.contains("action|crime|thriller", regex=True).to_numpy()
+            self._is_serious = genres_l.str.contains(
+                "drama|thriller|crime|science fiction|sci-fi|war|history|mystery|horror", regex=True
+            ).to_numpy()
         else:
             self.movies_df = None
 
@@ -110,8 +124,16 @@ class MovieRecommender:
         # Zero out the query movie itself
         sim_vector[target_idx] = -1.0
 
-        # Quality re-ranking: 90% content similarity + 8% normalized rating + 2% popularity
-        final_scores = sim_vector * 0.90 + self._quality
+        # M1 Tone/Genre Compatibility soft multiplier (only for final re-ranking, pure similarity untouched)
+        tone_mult = np.ones(len(sim_vector), dtype=np.float64)
+        if not self._is_anim[target_idx] and not self._is_fam[target_idx]:
+            tone_mult[self._is_anim & self._is_fam] *= 0.65
+            tone_mult[self._is_anim & (~self._is_fam)] *= 0.80
+        if not self._is_com[target_idx] and self._is_serious[target_idx]:
+            tone_mult[self._is_com & (~self._is_act_crime)] *= 0.72
+
+        # Quality re-ranking: 90% tone-adjusted content similarity + 8% Bayesian rating + 2% log1p(vote_count)
+        final_scores = (sim_vector * tone_mult) * ITEM_TO_ITEM_WEIGHTS[0] + self._quality
 
         if not quality_boost or sort_by == "similarity":
             ranking_scores = sim_vector
@@ -246,8 +268,55 @@ class MovieRecommender:
             })
         return results, strategy
 
+def _prefix_entity_tokens(series: pd.Series, prefix: str, repeat: int = 1) -> list:
+    out = []
+    for val in series.fillna("").astype(str):
+        toks = []
+        for part in val.split(","):
+            slug = re.sub(r"[^a-z0-9]+", "_", part.strip().lower()).strip("_")
+            if slug:
+                toks.append(f"{prefix}_{slug}")
+        if repeat > 1 and toks:
+            toks = toks * repeat
+        out.append(" ".join(toks))
+    return out
+
+
+def _era_tokens(years: pd.Series) -> list:
+    out = []
+    for y in pd.to_numeric(years, errors="coerce").fillna(0).astype(int):
+        out.append(f"era_{(y // 10) * 10}s" if y >= 1900 else "")
+    return out
+
+
+def build_multifield_csr(df_gold: pd.DataFrame, field_weights=(0.45, 0.30, 0.35, 0.30, 0.10)):
+    """Builds M1 Entity-Tokenized Multi-Field L2-normalized sparse CSR matrix."""
+    w_ov, w_gen, w_kw, w_ppl, w_era = field_weights
+    v_ov = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=14000, sublinear_tf=True, min_df=2)
+    v_gen = TfidfVectorizer(token_pattern=r"[a-z0-9_]+", max_features=100, sublinear_tf=False)
+    v_kw = TfidfVectorizer(token_pattern=r"[a-z0-9_]+", max_features=4500, sublinear_tf=True, min_df=2)
+    v_ppl = TfidfVectorizer(token_pattern=r"[a-z0-9_]+", max_features=6000, sublinear_tf=True, min_df=2)
+    v_era = TfidfVectorizer(token_pattern=r"[a-z0-9_]+", max_features=30, sublinear_tf=False)
+
+    X_ov = normalize(v_ov.fit_transform(df_gold["overview"].fillna("").astype(str)), norm="l2") * w_ov
+    X_gen = normalize(v_gen.fit_transform(_prefix_entity_tokens(df_gold["genres_clean"], "genre")), norm="l2") * w_gen
+    X_kw = normalize(v_kw.fit_transform(_prefix_entity_tokens(df_gold["keywords_clean"], "kw")), norm="l2") * w_kw
+
+    dir_t = _prefix_entity_tokens(df_gold["director_clean"], "dir", repeat=2)
+    cast_t = _prefix_entity_tokens(df_gold["top_cast_clean"], "cast", repeat=1)
+    wr_t = _prefix_entity_tokens(df_gold["writers_producers_clean"], "wr", repeat=1)
+    ppl_corpus = [f"{a} {b} {c}".strip() for a, b, c in zip(dir_t, cast_t, wr_t)]
+    X_ppl = normalize(v_ppl.fit_transform(ppl_corpus), norm="l2") * w_ppl
+    X_era = normalize(v_era.fit_transform(_era_tokens(df_gold["release_year"])), norm="l2") * w_era
+
+    tfidf_matrix = hstack([X_ov, X_gen, X_kw, X_ppl, X_era], format="csr")
+    tfidf_matrix = normalize(tfidf_matrix, norm="l2", copy=False)
+    vectorizers = {"overview": v_ov, "genres": v_gen, "keywords": v_kw, "people": v_ppl, "era": v_era}
+    return vectorizers, tfidf_matrix
+
+
 def train_recommender():
-    print("Training Content-Based Recommendation Model...\n", flush=True)
+    print("Training Content-Based Recommendation Model (M1 Multi-Field CSR)...\n", flush=True)
 
     gold_path = os.path.join(GOLD_DIR, "gold_movies_features.parquet")
     if not os.path.exists(gold_path):
@@ -258,27 +327,20 @@ def train_recommender():
     total_movies = len(df_gold)
     print(f"Total Movies in Catalog: {total_movies}", flush=True)
 
-    print("[Recommender 2/3] Fitting TF-IDF Vectorizer on Metadata Soup...", flush=True)
-    vectorizer = TfidfVectorizer(
-        max_features=20000,
-        ngram_range=(1, 2),
-        min_df=2,
-        sublinear_tf=True,
-        stop_words="english"
-    )
-
+    print("[Recommender 2/3] Fitting M1 Entity-Tokenized Multi-Field CSR Matrix...", flush=True)
     t0 = time.time()
-    tfidf_matrix = vectorizer.fit_transform(df_gold["metadata_soup"].fillna(""))
+    vectorizer, tfidf_matrix = build_multifield_csr(df_gold)
     fit_time = round(time.time() - t0, 2)
-    print(f"TF-IDF Matrix Shape: {tfidf_matrix.shape} (Vocabulary: {len(vectorizer.vocabulary_)} terms)")
-    print(f"Matrix Memory: {round(tfidf_matrix.data.nbytes / (1024 * 1024), 2)} MB (Sparse CSR) | Fit time: {fit_time}s")
+    total_vocab = tfidf_matrix.shape[1]
+    csr_mib = round((tfidf_matrix.data.nbytes + tfidf_matrix.indices.nbytes + tfidf_matrix.indptr.nbytes) / (1024 * 1024), 2)
+    print(f"TF-IDF Matrix Shape: {tfidf_matrix.shape} (Total Features: {total_vocab} terms)")
+    print(f"Matrix Memory: {csr_mib} MiB (Sparse CSR) | Fit time: {fit_time}s")
 
     print("[Recommender 3/3] Saving Model Artifacts to models/...", flush=True)
-    # Save model artifacts
     tfidf_artifact_path = os.path.join(MODELS_DIR, "recommender_tfidf.joblib")
     index_artifact_path = os.path.join(MODELS_DIR, "recommender_index.joblib")
 
-    joblib.dump({"vectorizer": vectorizer, "tfidf_matrix": tfidf_matrix}, tfidf_artifact_path, compress=3)
+    joblib.dump({"vectorizer": vectorizer, "tfidf_matrix": tfidf_matrix, "model_arch": "multifield_csr_m1"}, tfidf_artifact_path, compress=3)
     
     # Store minimal metadata for inference to save disk & RAM
     inference_cols = [
