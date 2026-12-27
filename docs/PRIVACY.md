@@ -1,6 +1,6 @@
 # Chính sách Quyền riêng tư & Giấy phép Dữ liệu
 
-## 1. Dữ liệu người dùng (Zero-PII Anonymous Store)
+## 1. Dữ liệu người dùng (Lưu trữ ẩn danh tối thiểu — Data Minimization)
 
 Hệ thống cá nhân hóa gợi ý (`src/serving/user_store.py`) được thiết kế theo nguyên tắc **thu thập tối thiểu (Data Minimization)**:
 
@@ -17,7 +17,7 @@ Hệ thống cá nhân hóa gợi ý (`src/serving/user_store.py`) được thi�
   4. `impressions (id, user_id, movie_id, source, clicked, created_at)` — ghi nhận gợi ý đã hiển thị để đánh giá chất lượng.
 - **Quyền tự xóa dữ liệu**: Người dùng có thể xóa toàn bộ dữ liệu của mình bất kỳ lúc nào qua nút **"Xóa dữ liệu của tôi"** trên giao diện Web UI (`/`) hoặc gọi trực tiếp:
   ```bash
-  curl -X DELETE http://localhost:5000/api/user/me
+  curl -X DELETE -b cookies.txt http://localhost:5000/api/user/me
   ```
   Lệnh này xóa bản ghi `users` kèm xóa tầng (`ON DELETE CASCADE`) toàn bộ `feedback`, `watchlist`, `impressions` và hủy cookie `ml_uid`.
 - Trang giải thích công khai cho người dùng cuối được phục vụ trực tiếp tại `GET /privacy` (`src/serving/static/privacy.html`).
@@ -26,7 +26,7 @@ Hệ thống cá nhân hóa gợi ý (`src/serving/user_store.py`) được thi�
 
 ## 2. Nhật ký hệ thống & Bảo mật bí mật
 
-- Log ứng dụng xuất ở định dạng JSON có cấu trúc; bộ lọc `tmdb_client._sanitize_log()` tự động che `TMDB_API_KEY` thành `***` trước khi ghi log.
+- Log ứng dụng xuất ở định dạng JSON có cấu trúc; bộ lọc `tmdb_client.sanitize_log_message()` tự động che `TMDB_API_KEY` thành `***` trước khi ghi log.
 - Tệp `.env` bị chặn bởi cả `.gitignore` và `.dockerignore`; ảnh Docker không chứa khóa API.
 
 ---

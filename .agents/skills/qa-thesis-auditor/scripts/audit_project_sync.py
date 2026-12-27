@@ -51,6 +51,9 @@ FORBIDDEN_STALE_STRINGS = [
     "tốt hơn most_popular",
     "tốt hơn `most_popular`",
     "do UDF Python",
+    "1.178",
+    "7,42%",
+    "C:\\Project\\",
 ]
 
 DOC_FILES = [

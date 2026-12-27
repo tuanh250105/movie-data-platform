@@ -101,7 +101,21 @@ docker run --rm \
 - Nếu hai lần `refresh_pipeline.py` chạy chồng nhau: tiến trình thứ hai thoát ngay với mã lỗi **`2`** (`[REFRESH LOCK BUSY]`) mà không làm hỏng dữ liệu hay ghi đè `refresh_status.json`.
 - Nếu Fast-Path nhận yêu cầu trong lúc đang chạy làm mới: `/api/search` trả `HTTP 200` với `source: "maintenance_locked"` và thông báo bảo trì thay vì ghi dở dang.
 - Khóa được hệ điều hành tự nhả khi tiến trình kết thúc hoặc bị dừng đột ngột (`kill -9` / `SIGKILL`, đã kiểm chứng thực tế trên Linux `python:3.14-slim`).
-- **Kiểm chứng qua ranh giới container**: Hai container Linux cùng mount chung **Docker named volume** hoặc **bind mount Windows (WSL2)** đều thấy khóa `fcntl.flock` của nhau (`CROSS_CONTAINER_LOCK_SEEN=True`). Tuy nhiên, tiến trình chạy trực tiếp trên Windows host (`msvcrt`) và container Linux (`fcntl`) không dùng chung hệ khóa qua ranh giới WSL2/NTFS — do đó trong môi trường production Linux cần dùng **ổ đĩa cục bộ Linux hoặc Docker named volume** cho thư mục dữ liệu chung.
+- **Kiểm chứng qua ranh giới container**: Hai container Linux cùng mount chung **Docker named volume** hoặc **bind mount Windows (WSL2)** đều thấy khóa `fcntl.flock` của nhau (`CROSS_CONTAINER_LOCK_SEEN=True`). Tuy nhiên, tiến trình chạy trực tiếp trên Windows host (`msvcrt`) và container Linux (`fcntl`) không dùng chung hệ khóa qua ranh giới WSL2/NTFS — do đó **môi trường production bắt buộc phải chạy trên Linux** với ổ đĩa cục bộ Linux hoặc Docker named volume.
+
+### C. Gieo dữ liệu ban đầu cho named volumes rỗng, dọn phiên 365 ngày & Demo sau NAT
+- **Gieo dữ liệu lần đầu cho named volumes rỗng (`docker-compose.prod.yml`)**: Trước khi chạy `refresher` lần đầu trên máy chủ mới, sao chép dữ liệu Bronze/Gold/Models vào các volume `prod_bronze_data`, `prod_gold_data`, `prod_models` bằng container tạm:
+  ```bash
+  docker run --rm -v "$(pwd)/data/raw:/src_raw:ro" -v data-platform_prod_bronze_data:/dst_raw alpine sh -c "cp -a /src_raw/. /dst_raw/"
+  docker run --rm -v "$(pwd)/models:/src_m:ro" -v data-platform_prod_models:/dst_m alpine sh -c "cp -a /src_m/. /dst_m/"
+  ```
+- **Lịch dọn phiên người dùng không hoạt động sau 365 ngày (`purge_inactive_users`)**: `app.py` tự kích hoạt dọn mỗi 24 giờ khi có phiên mới; ngoài ra có thể chạy định kỳ qua `cron` / `systemd` độc lập:
+  ```bash
+  docker compose -f docker-compose.prod.yml exec -T movie-serving-api \
+    python -c "import sys; sys.path.insert(0,'src/serving'); from user_store import UserStore; print('Purged:', UserStore('/app/data/user/users.db').purge_inactive_users(365))"
+  ```
+- **Khuyến nghị cấu hình cho buổi Demo / lớp học chung một IP NAT**: Khi nhiều máy truy cập sau cùng một địa chỉ IP NAT, nên tạm nâng các biến môi trường:
+  `API_READ_RATE_LIMIT_PER_MIN=600`, `API_WRITE_RATE_LIMIT_PER_MIN=150`, `API_NEW_USERS_PER_IP_PER_HOUR=200`.
 
 ### B. Script chạy thật & Ví dụ `systemd` / `cron`
 *(Lưu ý: `tools/run_refresh.sh` đã kiểm chứng chạy thực tế trong container Linux `python:3.14-slim`; cấu hình `systemd timer` và `cron` dưới đây là mẫu chuẩn, **chưa kiểm chứng trên máy chủ VPS Linux thật**.)*

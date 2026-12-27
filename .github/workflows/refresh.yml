@@ -7,8 +7,6 @@
 name: Refresh Pipeline CLI Health Check (Template)
 
 on:
-  schedule:
-    - cron: "0 3 * * 0"  # Weekly Sunday 03:00 UTC
   workflow_dispatch:
     inputs:
       engine:

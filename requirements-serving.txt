@@ -1,17 +1,29 @@
-# Movie Lakehouse Serving Tier - Runtime Dependencies (Docker / Linux)
-# Slim subset of requirements.txt excluding thesis/doc generators (python-docx, lxml, latex2mathml).
-# Note: pyarrow is retained for pandas 3 string/arrow compatibility when unpickling recommender_index.joblib.
+# Movie Lakehouse Serving Tier - Pinned Runtime Dependencies (Docker / Linux)
+# Direct + transitive dependencies fully pinned for reproducible builds.
+# Slim subset excluding thesis/doc generators (python-docx, lxml, latex2mathml) and duckdb/deltalake.
 
+blinker==1.9.0
+certifi==2026.10.18
+charset-normalizer==3.4.7
+click==8.5.0
 Flask==3.1.3
 flask-cors==6.0.5
-Werkzeug==3.1.9
-pandas==3.0.5
-numpy==2.4.6
-scipy==1.18.1
-scikit-learn==1.9.1
-joblib==1.6.0
-threadpoolctl==3.7.0
-requests==2.34.2
-python-dotenv==1.2.2
-pyarrow==25.0.1
 gunicorn==27.0.1
+idna==3.18
+itsdangerous==2.2.0
+Jinja2==3.1.6
+joblib==1.6.0
+MarkupSafe==3.0.3
+numpy==2.4.6
+pandas==3.0.5
+pyarrow==25.0.1
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.2
+requests==2.34.2
+scikit-learn==1.9.1
+scipy==1.18.1
+six==1.17.0
+threadpoolctl==3.7.0
+tzdata==2026.2
+urllib3==2.8.0
+Werkzeug==3.1.9
