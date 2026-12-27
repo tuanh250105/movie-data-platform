@@ -4,7 +4,7 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
 
 ---
 
-## [v2.1 — Unreleased (nhánh `feature/model-upgrade`)] — 2026-12-27
+## [v2.1] — 2026-12-28
 
 ### Mở rộng dữ liệu & Nâng cấp 2 mô hình ML (Pha M1 + M2)
 - **Mở rộng kho dữ liệu TMDb (+47,27%)**: Tăng từ `15.871` lên **23.373 tác phẩm (22.298 phim điện ảnh, 1.075 phim bộ TV)** và **16.393 đánh giá** (`15.173` có điểm, `1.220` `unlabeled`), tổng `133.258` bản ghi Bronze (`160,54 MB` CSV → `57,99 MB` Parquet Snappy), giữ nguyên toàn vẹn 1:1 Bronze → Silver → Gold.
