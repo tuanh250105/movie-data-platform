@@ -11,7 +11,7 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
   - Bổ sung `src/pipeline/transform_silver_duckdb.py` (`--engine duckdb|pandas`, giữ 100% parity `15.871` phim / `14.618` review / `MD5 metadata_soup = e021bec75356abe06a0aa74b942d6448`, `34/42` cột Silver = `81,0%` SQL thuần, `8/42` cột = `19,0%` UDF Python phẳng hóa JSON).
   - Bổ sung `src/ingestion/delta_bronze.py` hỗ trợ ACID `MERGE` (idempotent upsert) và Time Travel cho tầng Bronze; lưu trữ `spark_session.py` sang `docs/future/spark_session.py`.
 - **Lưu trữ người dùng ẩn danh & Gợi ý cá nhân hóa lai**:
-  - `src/serving/user_store.py` (SQLite Zero-PII, khởi tạo lười khi dùng lần đầu — không tạo tệp trong `data/` lúc import/test): cookie ẩn danh `ml_uid` (`HttpOnly`, `SameSite=Lax`, `Secure` qua HTTPS), endpoints `/api/user/state`, `/api/feedback`, `/api/watchlist`, `/api/impressions`, `DELETE /api/user/me` (xóa tầng toàn bộ 4 bảng), và trang quyền riêng tư `GET /privacy`.
+  - `src/serving/user_store.py` (SQLite dùng định danh giả danh (pseudonymous) qua cookie, khởi tạo lười khi dùng lần đầu — không tạo tệp trong `data/` lúc import/test): cookie ẩn danh `ml_uid` (`HttpOnly`, `SameSite=Lax`, `Secure` qua HTTPS), endpoints `/api/user/state`, `/api/feedback`, `/api/watchlist`, `/api/impressions`, `DELETE /api/user/me` (xóa tầng toàn bộ 4 bảng), và trang quyền riêng tư `GET /privacy`.
   - Tách trọng số sản phẩm theo bài toán: `/api/recommend/<id>` giữ `0,90 / 0,08 / 0,02` (khớp 10/10 baseline v1.0); `/api/recommend/personal` dùng `0,50 / 0,25 / 0,25` (TMDb Bayesian `vote_average` `m=50` + `log1p(vote_count)`).
 - **Làm mới dữ liệu, Quản lý phiên bản & Chống ghi chồng**:
   - `src/pipeline/refresh_pipeline.py` + `tools/run_refresh.sh`: cào phim mới → Bronze → Silver DuckDB → Gold → huấn luyện staging → rào chắn SLA (`validate_gold.py`) → promote nguyên tử → đăng ký phiên bản (`src/models/model_registry.py`, hỗ trợ `--rollback`) → hot reload không dừng dịch vụ (`POST /api/admin/reload`).
@@ -19,13 +19,13 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
 - **Bảo mật, Triển khai & Kiểm thử**:
   - `docker-compose.prod.yml` + `Caddyfile`: chặn cứng `/api/admin/*` từ bên ngoài (`403 Forbidden`), `ProxyFix` tin cậy đúng 1 proxy (`TRUSTED_PROXY_COUNT=1`), so sánh token thời gian hằng (`hmac.compare_digest`), chống CSRF theo `Origin`/`Referer`, `FAST_PATH_ALLOW_WRITE=false` mặc định cho bản công khai, non-root `appuser` (`uid=1000`).
   - `/api/health` mở rộng: `model_version`, `data_timestamp`, `last_refresh_success_at`, `last_refresh_status`, `data_age_seconds`.
-  - `tools/backup_restore.py` (SQLite Online Backup + SHA-256), GitHub Actions CI (`.github/workflows/ci.yml`), bộ kiểm thử nâng từ 15 lên **29 unit tests** (đều đạt trên Windows và Linux `python:3.14-slim`).
+  - `tools/backup_restore.py` (SQLite Online Backup + SHA-256), GitHub Actions CI (`.github/workflows/ci.yml`), bộ kiểm thử nâng từ 15 lên **50 unit tests** (đều đạt trên Windows và Linux `python:3.14-slim`).
 
 ### Kết quả đánh giá chính (trên MovieLens `ml-latest-small`, 600 user, 60/20/20 theo thời gian, bootstrap 1.000 lần, đã loại 20 ID phim bộ TV nhiễm)
 - **Độ phủ khớp nối**: `4.985 / 9.724` phim (`51,26%`), `82.166 / 100.836` lượt đánh giá (`81,48%`).
 - **Baseline phổ biến**:
   - `most_popular` (TMDb `vote_count`): `NDCG@10 = 0,0392 [0,0320; 0,0475]`, `HR@10 = 0,2400`, độ phủ `0,76%`.
-  - `most_popular_train_only` (lượt đánh giá tập train, không rò rỉ): `NDCG@10 = 0,0729 [0,0628; 0,0838]`, `HR@10 = 0,3317 [0,2950; 0,3700]`, độ phủ `1,10%`, đa dạng `0,9688`.
+  - `most_popular_train_only` (lượt đánh giá tập train, không rò rỉ; nguồn chuẩn `recsys_eval.json`): `NDCG@10 = 0,0729 [0,0628; 0,0838]`, `HR@10 = 0,3317 [0,2917; 0,3733]`, độ phủ `1,10%`, đa dạng `0,9688`.
 - **Mô hình triển khai**:
   - `/api/recommend/<id>` (`0,90/0,08/0,02`, phim tương tự): `NDCG@10 = 0,0175 [0,0131; 0,0229]`, `HR@10 = 0,1117` trên bài toán *"phim kế tiếp"* (khác loại bài toán; trùng thể loại mô tả `88,22%`).
   - `/api/recommend/personal` (`0,50/0,25/0,25`, TMDb Bayesian + `log1p(vote_count)`): `NDCG@10 = 0,0709 [0,0613; 0,0816]`, `HR@10 = 0,3533 [0,3183; 0,3900]`, độ phủ `5,28%`, đa dạng `0,9332` — **tương đương** `most_popular_train_only` về độ chính xác (paired bootstrap `-0,0019 [-0,0138; 0,0091]`, KHÔNG vượt).

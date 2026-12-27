@@ -14,23 +14,27 @@ services:
     container_name: movie-serving-api-prod
     expose:
       - "5000"
-    env_file:
-      - path: .env
-        required: false
     environment:
       - API_HOST=0.0.0.0
       - API_PORT=5000
+      - APP_VERSION=${APP_VERSION:-v2.0}
       - FAST_PATH_ALLOW_WRITE=${FAST_PATH_ALLOW_WRITE:-false}
       - USER_DB_PATH=/app/data/user/users.db
       - ADMIN_RELOAD_TOKEN=${ADMIN_RELOAD_TOKEN:-}
       - TRUSTED_PROXY_COUNT=1
       - FORCE_SECURE_COOKIE=${FORCE_SECURE_COOKIE:-false}
+      - ENABLE_CSP_HEADER=${ENABLE_CSP_HEADER:-true}
       - CORS_ORIGINS=${CORS_ORIGINS:-}
       - API_READ_RATE_LIMIT_PER_MIN=${API_READ_RATE_LIMIT_PER_MIN:-120}
       - API_WRITE_RATE_LIMIT_PER_MIN=${API_WRITE_RATE_LIMIT_PER_MIN:-30}
+      - API_NEW_USERS_PER_IP_PER_HOUR=${API_NEW_USERS_PER_IP_PER_HOUR:-60}
+      - USER_MAX_FEEDBACK=${USER_MAX_FEEDBACK:-200}
+      - USER_MAX_WATCHLIST=${USER_MAX_WATCHLIST:-200}
+      - USER_MAX_IMPRESSIONS=${USER_MAX_IMPRESSIONS:-1000}
+      - USER_RETENTION_DAYS=${USER_RETENTION_DAYS:-365}
     volumes:
       - prod_user_data:/app/data/user
-      - prod_models:/app/models
+      - prod_models:/app/models:ro
       - prod_gold_data:/app/data/gold:ro
     restart: unless-stopped
     security_opt:

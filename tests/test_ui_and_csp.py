@@ -202,6 +202,77 @@ class TestUIStaticCSPAndBatchMovies(unittest.TestCase):
         with open(lic_path, encoding="utf-8") as f:
             self.assertIn("MIT License", f.read())
 
+    def test_remove_without_cookie_creates_no_user_row_but_valid_cookie_removes(self):
+        """E1: action='remove' without cookie/existing user MUST NOT insert rows in users table."""
+        import sqlite3
+
+        db_path = serving_app.get_user_store().db_path
+        # Repeated remove without cookie
+        for _ in range(3):
+            r1 = self.client.post("/api/feedback", json={"movieId": 155, "action": "remove"})
+            self.assertEqual(r1.status_code, 200)
+            self.assertNotIn("Set-Cookie", r1.headers)
+            r2 = self.client.post("/api/watchlist", json={"movieId": 155, "action": "remove"})
+            self.assertEqual(r2.status_code, 200)
+            self.assertNotIn("Set-Cookie", r2.headers)
+
+        if os.path.exists(db_path):
+            conn = sqlite3.connect(db_path)
+            try:
+                cnt = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            finally:
+                conn.close()
+            self.assertEqual(cnt, 0)
+
+        # Valid user with cookie can like/add and then remove cleanly
+        self.assertEqual(self.client.post("/api/feedback", json={"movieId": 155, "action": "like"}).status_code, 200)
+        self.assertEqual(self.client.post("/api/watchlist", json={"movieId": 155, "action": "add"}).status_code, 200)
+        r_rm_fb = self.client.post("/api/feedback", json={"movieId": 155, "action": "remove"})
+        self.assertEqual(r_rm_fb.status_code, 200)
+        self.assertEqual(r_rm_fb.get_json()["likes"], [])
+        r_rm_wl = self.client.post("/api/watchlist", json={"movieId": 155, "action": "remove"})
+        self.assertEqual(r_rm_wl.status_code, 200)
+        self.assertEqual(r_rm_wl.get_json()["watchlist"], [])
+
+    def test_admin_reload_non_ascii_token_returns_403_not_500(self):
+        """E3: hmac.compare_digest must encode to UTF-8 bytes so non-ASCII token returns 403."""
+        orig = os.environ.get("ADMIN_RELOAD_TOKEN")
+        os.environ["ADMIN_RELOAD_TOKEN"] = "secret-ascii-token"
+        try:
+            r = self.client.post("/api/admin/reload", headers={"X-Admin-Token": "không-phải-ascii-✓"})
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(r.get_json()["error_code"], "UNAUTHORIZED")
+        finally:
+            if orig is None:
+                os.environ.pop("ADMIN_RELOAD_TOKEN", None)
+            else:
+                os.environ["ADMIN_RELOAD_TOKEN"] = orig
+
+    def test_x_frame_options_deny_in_flask_and_caddyfile(self):
+        """E4: X-Frame-Options must be DENY in both Flask and Caddyfile."""
+        r = self.client.get("/")
+        self.assertEqual(r.headers.get("X-Frame-Options"), "DENY")
+        with open(os.path.join(PROJECT_ROOT, "Caddyfile"), encoding="utf-8") as f:
+            caddy_txt = f.read()
+        self.assertIn('X-Frame-Options "DENY"', caddy_txt)
+        self.assertNotIn('X-Frame-Options "SAMEORIGIN"', caddy_txt)
+
+    def test_rate_limit_inactive_ip_cleanup(self):
+        """E9: IPs inactive > 10 minutes are pruned under _rate_limit_lock while active IPs remain."""
+        import time as _time
+
+        now = _time.time()
+        with serving_app._rate_limit_lock:
+            serving_app.api_read_calls_by_ip["10.0.0.1"] = [now - 700.0]
+            serving_app.api_read_calls_by_ip["10.0.0.2"] = [now - 10.0]
+            serving_app.api_write_calls_by_ip["10.0.0.3"] = [now - 650.0]
+            removed = serving_app._prune_inactive_rate_limit_ips(now, force=True)
+            self.assertGreaterEqual(removed, 2)
+            self.assertNotIn("10.0.0.1", serving_app.api_read_calls_by_ip)
+            self.assertIn("10.0.0.2", serving_app.api_read_calls_by_ip)
+            self.assertNotIn("10.0.0.3", serving_app.api_write_calls_by_ip)
+            serving_app.api_read_calls_by_ip.pop("10.0.0.2", None)
+
 
 if __name__ == "__main__":
     unittest.main()

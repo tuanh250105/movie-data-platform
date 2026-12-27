@@ -185,7 +185,7 @@ Chi tiết phân tích định lượng và hướng phát triển xem tại M�
 - **Tài liệu chuyên sâu v2**:
   - [docs/LIMITATIONS.md](docs/LIMITATIONS.md) — Danh sách đầy đủ hạn chế định lượng (phủ định 7/20, định nghĩa đếm trùng tựa đề 520/1.105, MovieLens intersection bias, chưa dùng lọc cộng tác).
   - [docs/DEPLOY.md](docs/DEPLOY.md) — Hướng dẫn triển khai Production (`docker-compose.prod.yml` + Caddy HTTPS), đo RAM/CPU `docker stats` và sao lưu/khôi phục.
-  - [docs/PRIVACY.md](docs/PRIVACY.md) — Chính sách quyền riêng tư Zero-PII (cookie `ml_uid`, `DELETE /api/user/me`), giấy phép TMDb & MovieLens.
+  - [docs/PRIVACY.md](docs/PRIVACY.md) — Chính sách quyền riêng tư dùng định danh giả danh (pseudonymous) qua cookie `ml_uid` và `DELETE /api/user/me`, giấy phép TMDb & MovieLens.
   - [docs/powerbi.md](docs/powerbi.md) — Hướng dẫn kết nối Power BI Desktop vào tầng Silver Parquet.
   - [docs/movielens_license_and_eval.md](docs/movielens_license_and_eval.md) & [docs/delta_time_travel_demo.md](docs/delta_time_travel_demo.md).
 
@@ -224,12 +224,15 @@ Chi tiết phân tích định lượng và hướng phát triển xem tại M�
 │   ├── pipeline/                       # __init__, transform_silver, validate_silver, build_gold, spark_session
 │   ├── models/                         # __init__, train_recommendation, train_sentiment, evaluate_sentiment_cv, validate_gold
 │   └── serving/                        # __init__, app.py, static/index.html
-├── tests/
+├── tests/                              # Tổng cộng 50 unit tests (chạy bằng python -m unittest discover -s tests -v)
 │   ├── test_api.py                     # 11 test Flask test_client (mock TMDb, 0 ghi data/)
 │   ├── test_bronze_schema.py           # 4 test Bronze->Silver->Sentiment sandbox E2E
+│   ├── test_duckdb_delta.py            # 6 test DuckDB/Delta parity, Time Travel & cross-media_type guards
+│   ├── test_ui_and_csp.py              # 16 test Web UI tĩnh, CSP/HSTS/X-Frame-Options, /api/movies, E1/E3/E4/E9
+│   ├── test_v2_features.py             # 13 test user_store, personal hybrid, CSRF, rate limit, lock, backup/restore
 │   ├── negation_suite_20.json          # Bộ 20 câu phủ định đơn giản
 │   ├── sentiment_scenarios.json        # 7 kịch bản cảm xúc mốc
-│   └── baselines/                      # Các file mốc JSON (CV 5x3, độ trễ, split IDs, parity)
+│   └── baselines/                      # Các file mốc JSON (CV 5x3, độ trễ, split IDs, parity, MovieLens)
 └── tools/
     ├── benchmark_api.py                # Script đo độ trễ HTTP 100 lần sau 5 warmup
     └── create_sample_dataset.py        # Script tạo bộ dữ liệu mẫu ~500 phim giữ parity 6 bảng

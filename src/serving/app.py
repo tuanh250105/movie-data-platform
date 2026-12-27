@@ -283,6 +283,33 @@ def _verify_same_origin_csrf():
     return None
 
 
+_last_rate_limit_cleanup_ts = 0.0
+RATE_LIMIT_INACTIVE_TTL_SECONDS = 600.0  # Prune IPs inactive > 10 minutes
+
+
+def _prune_inactive_rate_limit_ips(now: float, force: bool = False) -> int:
+    """
+    Prunes inactive IP entries from all in-memory rate-limit dicts.
+    Caller MUST hold _rate_limit_lock. Returns count of removed IP entries.
+    """
+    global _last_rate_limit_cleanup_ts
+    if not force and (now - _last_rate_limit_cleanup_ts) < 60.0:
+        return 0
+    _last_rate_limit_cleanup_ts = now
+    removed = 0
+    for bucket, ttl in (
+        (api_read_calls_by_ip, RATE_LIMIT_INACTIVE_TTL_SECONDS),
+        (api_write_calls_by_ip, RATE_LIMIT_INACTIVE_TTL_SECONDS),
+        (fast_path_calls_by_ip, RATE_LIMIT_INACTIVE_TTL_SECONDS),
+        (new_users_by_ip, 3600.0),
+    ):
+        stale_ips = [ip for ip, hist in bucket.items() if not hist or (now - max(hist)) > ttl]
+        for ip in stale_ips:
+            del bucket[ip]
+            removed += 1
+    return removed
+
+
 @app.before_request
 def _enforce_global_api_rate_limit():
     """Applies per-IP sliding-window rate limits (separate read/write buckets) to ALL /api/* routes."""
@@ -298,6 +325,7 @@ def _enforce_global_api_rate_limit():
 
     now = time.time()
     with _rate_limit_lock:
+        _prune_inactive_rate_limit_ips(now)
         hist = [t for t in bucket_map.get(ip, []) if now - t < 60.0]
         if len(hist) >= limit:
             bucket_map[ip] = hist
@@ -323,7 +351,7 @@ def _apply_security_headers(response):
     if enable_csp and "Content-Security-Policy" not in response.headers:
         response.headers["Content-Security-Policy"] = CSP_POLICY
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     # HSTS ONLY when Flask sees a genuine HTTPS request (request.is_secure after trusted ProxyFix)
     if request.is_secure and "Strict-Transport-Security" not in response.headers:
@@ -980,22 +1008,35 @@ def post_feedback():
     if action not in ("like", "dislike", "remove"):
         return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'like', 'dislike', or 'remove'."}), 400
 
-    uid = _get_or_create_user_id()
     store = get_user_store()
-    if action != "remove":
-        cat_err = _validate_movie_in_catalog(movie_id)
-        if cat_err:
-            return cat_err
-        quota_err = _check_new_user_ip_quota(uid)
-        if quota_err:
-            return quota_err
-        max_fb = int(os.getenv("USER_MAX_FEEDBACK", str(USER_MAX_FEEDBACK)))
-        if not store.has_feedback(uid, movie_id) and store.count_feedback(uid) >= max_fb:
+    if action == "remove":
+        existing_uid = request.cookies.get(USER_COOKIE_NAME, "").strip()
+        if not existing_uid or len(existing_uid) > 64 or not store.user_exists(existing_uid):
             return jsonify({
-                "status": "error",
-                "error_code": "USER_QUOTA_EXCEEDED",
-                "message": f"Feedback limit reached ({max_fb} items per user).",
-            }), 400
+                "status": "success",
+                "movieId": movie_id,
+                "action": action,
+                "likes": [],
+                "dislikes": [],
+                "watchlist": [],
+            }), 200
+        store.set_feedback(existing_uid, movie_id, action)
+        return jsonify({"status": "success", "movieId": movie_id, "action": action, **store.get_user_state(existing_uid)}), 200
+
+    uid = _get_or_create_user_id()
+    cat_err = _validate_movie_in_catalog(movie_id)
+    if cat_err:
+        return cat_err
+    quota_err = _check_new_user_ip_quota(uid)
+    if quota_err:
+        return quota_err
+    max_fb = int(os.getenv("USER_MAX_FEEDBACK", str(USER_MAX_FEEDBACK)))
+    if not store.has_feedback(uid, movie_id) and store.count_feedback(uid) >= max_fb:
+        return jsonify({
+            "status": "error",
+            "error_code": "USER_QUOTA_EXCEEDED",
+            "message": f"Feedback limit reached ({max_fb} items per user).",
+        }), 400
     store.set_feedback(uid, movie_id, action)
     return jsonify({"status": "success", "movieId": movie_id, "action": action, **store.get_user_state(uid)}), 200
 
@@ -1015,22 +1056,35 @@ def post_watchlist():
     if action not in ("add", "remove"):
         return jsonify({"status": "error", "error_code": "INVALID_ACTION", "message": "Action must be 'add' or 'remove'."}), 400
 
-    uid = _get_or_create_user_id()
     store = get_user_store()
-    if action != "remove":
-        cat_err = _validate_movie_in_catalog(movie_id)
-        if cat_err:
-            return cat_err
-        quota_err = _check_new_user_ip_quota(uid)
-        if quota_err:
-            return quota_err
-        max_wl = int(os.getenv("USER_MAX_WATCHLIST", str(USER_MAX_WATCHLIST)))
-        if not store.has_watchlist(uid, movie_id) and store.count_watchlist(uid) >= max_wl:
+    if action == "remove":
+        existing_uid = request.cookies.get(USER_COOKIE_NAME, "").strip()
+        if not existing_uid or len(existing_uid) > 64 or not store.user_exists(existing_uid):
             return jsonify({
-                "status": "error",
-                "error_code": "USER_QUOTA_EXCEEDED",
-                "message": f"Watchlist limit reached ({max_wl} items per user).",
-            }), 400
+                "status": "success",
+                "movieId": movie_id,
+                "action": action,
+                "likes": [],
+                "dislikes": [],
+                "watchlist": [],
+            }), 200
+        store.set_watchlist(existing_uid, movie_id, action)
+        return jsonify({"status": "success", "movieId": movie_id, "action": action, **store.get_user_state(existing_uid)}), 200
+
+    uid = _get_or_create_user_id()
+    cat_err = _validate_movie_in_catalog(movie_id)
+    if cat_err:
+        return cat_err
+    quota_err = _check_new_user_ip_quota(uid)
+    if quota_err:
+        return quota_err
+    max_wl = int(os.getenv("USER_MAX_WATCHLIST", str(USER_MAX_WATCHLIST)))
+    if not store.has_watchlist(uid, movie_id) and store.count_watchlist(uid) >= max_wl:
+        return jsonify({
+            "status": "error",
+            "error_code": "USER_QUOTA_EXCEEDED",
+            "message": f"Watchlist limit reached ({max_wl} items per user).",
+        }), 400
     store.set_watchlist(uid, movie_id, action)
     return jsonify({"status": "success", "movieId": movie_id, "action": action, **store.get_user_state(uid)}), 200
 
@@ -1196,7 +1250,7 @@ def admin_reload_models():
         if auth_hdr.lower().startswith("bearer "):
             provided = auth_hdr[7:].strip()
 
-    if not provided or not hmac.compare_digest(provided, expected_token):
+    if not provided or not hmac.compare_digest(provided.encode("utf-8"), expected_token.encode("utf-8")):
         return jsonify({
             "status": "error",
             "error_code": "UNAUTHORIZED",

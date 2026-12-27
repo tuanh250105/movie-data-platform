@@ -29,12 +29,21 @@ jobs:
       - name: Run documentation and metrics sync audit (CI mode)
         run: python .agents/skills/qa-thesis-auditor/scripts/audit_project_sync.py --ci
 
+      - name: Supply-chain dependency audit (pip-audit)
+        run: |
+          pip install --no-cache-dir pip-audit
+          pip-audit -r requirements.txt --desc off
+          pip-audit -r requirements-serving.txt --desc off
+
   docker-build:
     runs-on: ubuntu-latest
     needs: test-and-audit
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Validate Caddyfile with official Caddy image
+        run: docker run --rm -v "${PWD}/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
 
       - name: Build Serving Docker image
         run: docker build -t movie-serving-api:ci .

@@ -1,10 +1,10 @@
 """
-Automated Cross-Layer & Thesis Documentation Auditor for TLCN Data Lakehouse Platform.
+Automated Cross-Layer & Documentation Auditor for Movie & TV Show Data Lakehouse Platform.
 Checks:
 1. Bronze, Silver, and Gold manifest status, 5-table movie parity, Silver rated+unlabeled integrity, Gold 20 columns.
 2. Timestamp ordering across layers: Bronze <= Silver <= Gold <= Sentiment model.
 3. Sentiment clean_test / full_test metrics and 4 regression SLA guardrails.
-4. Forbidden stale strings & required strings derived from docs/facts.json across README.md and docs/*.md.
+4. Forbidden stale strings (incl. Zero-PII & legacy thesis labels), required strings, numeric + NDCG/HR 95% CI alignment, and actual unit test count across README.md, CHANGELOG.md, docs/*.md, and requirements.txt.
 5. Exact-match verification of all <!-- AUTO:BEGIN ... --> / <!-- AUTO:END ... --> blocks via docs/sync_docs.py.
 """
 
@@ -63,6 +63,8 @@ FORBIDDEN_STALE_STRINGS = [
     "0,0710",
     "0,0173",
     "5,23%",
+    "Zero-PII",
+    "zero-pii",
 ]
 
 DOC_FILES = [
@@ -105,7 +107,7 @@ def parse_iso_utc(ts_str):
 def main():
     ci_mode = "--ci" in sys.argv
     print("=" * 76)
-    print(f"TLCN DATA LAKEHOUSE - E2E MANIFEST, FACTS & DOCUMENTATION AUDIT{' (CI MODE)' if ci_mode else ''}")
+    print(f"MOVIE DATA LAKEHOUSE - E2E MANIFEST, FACTS & DOCUMENTATION AUDIT{' (CI MODE)' if ci_mode else ''}")
     print("=" * 76)
 
     bronze = load_json("data/raw/bronze_manifest.json")
@@ -301,8 +303,10 @@ def main():
             matched_ratings_s = fmt_int(cov["movielens_matched_ratings"])
             rating_cov_s = fmt_pct(cov["rating_coverage_pct"])
             mp_ndcg = fmt_dec(mp10["ndcg"], 4)
+            mp_hr = fmt_dec(mp10["hit_rate"], 4)
             hy_ndcg = fmt_dec(hy10["ndcg"], 4)
             tm_ndcg = fmt_dec(tm10["ndcg"], 4)
+            tm_hr = fmt_dec(tm10["hit_rate"], 4)
             tm_cov = fmt_pct(tm10["catalog_coverage"] * 100.0)
             kn_ndcg = fmt_dec(kn10["ndcg"], 4)
             dup_ci_titles = fmt_int(dq["duplicate_titles_case_insensitive_count"])
@@ -325,9 +329,11 @@ def main():
                     (matched_ratings_s, ["100.836"]),
                     (rating_cov_s, ["100.836"]),
                     (f"{mp_ndcg} {_fmt_ci(mp10['ndcg_ci95'], ', ')}", ["most_popular_train_only"]),
+                    (f"{mp_hr} {_fmt_ci(mp10['hit_rate_ci95'], ', ')}", ["most_popular_train_only"]),
                     (f"{hy_ndcg} {_fmt_ci(hy10['ndcg_ci95'], ', ')}", ["profile_hybrid_leak_free"]),
                     (_fmt_signed(d_hy_mp["mean_diff"], 4), ["profile_hybrid_leak_free"]),
                     (f"{tm_ndcg} {_fmt_ci(tm10['ndcg_ci95'], ', ')}", ["0,50/0,25/0,25"]),
+                    (f"{tm_hr} {_fmt_ci(tm10['hit_rate_ci95'], ', ')}", ["0,50/0,25/0,25"]),
                     (f"{_fmt_signed(d_tm_mp['mean_diff'], 4)} {_fmt_ci(d_tm_mp['ci95'], ', ')}", ["0,50/0,25/0,25"]),
                     (f"{kn_ndcg} {_fmt_ci(kn10['ndcg_ci95'], ', ')}", ["item_knn_user_cf"]),
                     (f"{_fmt_signed(d_kn_hy['mean_diff'], 4)} {_fmt_ci(d_kn_hy['ci95'], ', ')}", ["item_knn_user_cf"]),
@@ -343,7 +349,9 @@ def main():
                     (matched_ratings_s, ["Độ phủ khớp nối"]),
                     (rating_cov_s, ["Độ phủ khớp nối"]),
                     (f"{mp_ndcg} {_fmt_ci(mp10['ndcg_ci95'], '; ')}", ["most_popular_train_only"]),
+                    (f"{mp_hr} {_fmt_ci(mp10['hit_rate_ci95'], '; ')}", ["most_popular_train_only"]),
                     (f"{tm_ndcg} {_fmt_ci(tm10['ndcg_ci95'], '; ')}", ["/api/recommend/personal"]),
+                    (f"{tm_hr} {_fmt_ci(tm10['hit_rate_ci95'], '; ')}", ["/api/recommend/personal"]),
                     (f"{_fmt_signed(d_tm_mp['mean_diff'], 4)} {_fmt_ci(d_tm_mp['ci95'], '; ')}", ["/api/recommend/personal"]),
                     (f"{hy_ndcg} {_fmt_ci(hy10['ndcg_ci95'], '; ')}", ["profile_hybrid_leak_free"]),
                     (f"{kn_ndcg} {_fmt_ci(kn10['ndcg_ci95'], '; ')}", ["item_knn_user_cf"]),
@@ -388,6 +396,41 @@ def main():
                 else:
                     for e in doc_errs:
                         print(f"  [FAIL] {e}")
+
+        # 4c. Unit test count check (README.md & CHANGELOG.md vs live unittest discovery) + forbidden legacy tag
+        import unittest as _unittest
+
+        discovered_count = _unittest.TestLoader().discover(
+            os.path.join(PROJECT_ROOT, "tests"), pattern="test_*.py"
+        ).countTestCases()
+        expected_test_tok = f"{discovered_count} unit tests"
+        print("-" * 76)
+        print(f"UNIT TEST COUNT & LEGACY TAG CHECK (discovered={discovered_count}):")
+        for td in ("README.md", "CHANGELOG.md"):
+            td_path = os.path.join(PROJECT_ROOT, td)
+            td_txt = open(td_path, "r", encoding="utf-8").read()
+            if expected_test_tok not in td_txt:
+                msg = f"[TEST COUNT MISMATCH] {td}: expected '{expected_test_tok}' (actual unittest count={discovered_count})"
+                issues.append(msg)
+                print(f"  [FAIL] {msg}")
+            else:
+                print(f"  [OK]   {td}: matches '{expected_test_tok}'")
+
+        legacy_tag = "TL" + "CN"
+        legacy_targets = DOC_FILES + AUXILIARY_DOCS + [
+            "requirements.txt",
+            ".agents/skills/qa-thesis-auditor/scripts/audit_project_sync.py",
+        ]
+        for rel_t in legacy_targets:
+            full_t = os.path.join(PROJECT_ROOT, rel_t)
+            if not os.path.exists(full_t):
+                continue
+            txt_t = open(full_t, "r", encoding="utf-8").read()
+            if legacy_tag in txt_t:
+                msg = f"[LEGACY TAG] {rel_t} still contains forbidden tag '{legacy_tag}'"
+                issues.append(msg)
+                print(f"  [FAIL] {msg}")
+        print(f"  [OK]   Legacy tag '{legacy_tag}' scan completed across {len(legacy_targets)} files")
 
         # 5. Exact-match verification of all AUTO:BEGIN / AUTO:END blocks
         _, auto_drifts = sync_markdown_files(write=False)

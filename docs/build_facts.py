@@ -282,6 +282,26 @@ def build_facts() -> dict:
             "duckdb_delta_benchmark": duckdb_bench,
             "movielens_eval": {
                 "dataset": recsys_eval["dataset"],
+                "canonical_source": {
+                    "note": "Single canonical CI source per model so NDCG CI and HR CI always come from the same bootstrap run.",
+                    "tests/baselines/recsys_eval.json": [
+                        "random",
+                        "most_popular",
+                        "most_popular_train_only",
+                        "tfidf_pure_last_item",
+                        "tfidf_hybrid_090_008_002",
+                        "tfidf_user_profile_pure_cosine",
+                        "tfidf_user_profile_090_008_002",
+                        "tfidf_user_profile_hybrid",
+                        "profile_090_008_002_leak_free",
+                        "profile_hybrid_leak_free",
+                    ],
+                    "tests/baselines/phase10_eval.json": [
+                        "item_knn_last_item",
+                        "item_knn_user_cf",
+                        "profile_tmdb_logvc_bayes",
+                    ],
+                },
                 "coverage": recsys_eval["coverage"],
                 "selected_weights": recsys_eval["validation_weight_tuning"]["selected_weights"],
                 "test_at_10": {

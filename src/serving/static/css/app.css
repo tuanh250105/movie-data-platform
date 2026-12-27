@@ -214,17 +214,21 @@ a:hover { opacity: 0.88; }
 }
 
 .tab-nav {
+  position: relative;
   width: 100%;
   overflow-x: auto;
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--space-1);
   scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
 }
 
 .tab-list {
   display: flex;
   flex-wrap: nowrap;
   gap: var(--space-1);
+  padding-right: var(--space-6);
 }
 
 @media (min-width: 900px) {
@@ -242,6 +246,11 @@ a:hover { opacity: 0.88; }
     border-top: none;
     padding-top: 0;
     overflow-x: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .tab-list {
+    padding-right: 0;
   }
 }
 
