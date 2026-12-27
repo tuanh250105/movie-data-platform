@@ -4,7 +4,7 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
 
 ---
 
-## [v2.0] — Unreleased (nhánh `feature/product-v2`, chờ duyệt phát hành)
+## [v2.0] — 2026-12-27
 
 ### Tính năng chính
 - **Nền tảng dữ liệu DuckDB + Delta Lake (không JVM)**:
@@ -19,7 +19,7 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
 - **Bảo mật, Triển khai & Kiểm thử**:
   - `docker-compose.prod.yml` + `Caddyfile`: chặn cứng `/api/admin/*` từ bên ngoài (`403 Forbidden`), `ProxyFix` tin cậy đúng 1 proxy (`TRUSTED_PROXY_COUNT=1`), so sánh token thời gian hằng (`hmac.compare_digest`), chống CSRF theo `Origin`/`Referer`, `FAST_PATH_ALLOW_WRITE=false` mặc định cho bản công khai, non-root `appuser` (`uid=1000`).
   - `/api/health` mở rộng: `model_version`, `data_timestamp`, `last_refresh_success_at`, `last_refresh_status`, `data_age_seconds`.
-  - `tools/backup_restore.py` (SQLite Online Backup + SHA-256), GitHub Actions CI (`.github/workflows/ci.yml`), bộ kiểm thử nâng từ 15 lên **50 unit tests** (đều đạt trên Windows và Linux `python:3.14-slim`).
+  - `tools/backup_restore.py` (SQLite Online Backup + SHA-256), GitHub Actions CI (`.github/workflows/ci.yml` — đã xác minh xanh trên remote GitHub Run `52093220217`: 50 unit tests, `audit_project_sync --ci`, `pip-audit`, `caddy validate`, Docker build non-root/không `.env`), bộ kiểm thử nâng từ 15 lên **50 unit tests** (đều đạt trên Windows và Linux `python:3.14-slim`).
 
 ### Kết quả đánh giá chính (trên MovieLens `ml-latest-small`, 600 user, 60/20/20 theo thời gian, bootstrap 1.000 lần, đã loại 20 ID phim bộ TV nhiễm)
 - **Độ phủ khớp nối**: `4.985 / 9.724` phim (`51,26%`), `82.166 / 100.836` lượt đánh giá (`81,48%`).
@@ -45,7 +45,6 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
 - Chạy lịch `systemd timer` / `cron` thực tế trên máy chủ **VPS Linux thật** (mới kiểm chứng `tools/run_refresh.sh` trong container Linux `python:3.14-slim`).
 - Chứng chỉ **HTTPS Let's Encrypt với tên miền công khai thật** và độ trễ người dùng qua mạng Internet (mới kiểm chứng Caddy HTTPS cục bộ với `localhost`).
 - Phân tách **rate limit theo IP khách thật** trên VPS Linux (Docker Desktop che IP khách bằng cổng mạng `172.18.0.1`).
-- Chạy **GitHub Actions CI** trực tiếp trên remote GitHub (sẽ xác minh sau khi push `feature/product-v2`).
 
 ---
 
