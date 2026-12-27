@@ -161,10 +161,17 @@ def _load_all_models(models_dir: str) -> Tuple[MovieRecommender, pd.Series, obje
 
     tfidf_artifact = joblib.load(tfidf_path)
     df_inf = joblib.load(index_path)
+    dense_path = os.path.join(models_dir, "recommender_dense_fp16.npy")
+    dense_emb = None
+    if os.path.exists(dense_path):
+        cand_dense = np.load(dense_path)
+        if cand_dense.shape[0] == len(df_inf):
+            dense_emb = cand_dense
     rec_obj = MovieRecommender(
         vectorizer=tfidf_artifact["vectorizer"],
         tfidf_matrix=tfidf_artifact["tfidf_matrix"],
         movies_df=df_inf,
+        dense_embeddings=dense_emb,
     )
     titles_l = rec_obj.movies_df["title"].fillna("").astype(str).str.lower()
     sent_pipe = joblib.load(sentiment_path)
@@ -462,8 +469,11 @@ def _flatten_genres(val) -> str:
 def serialize_movie(row, recommendable: bool = True) -> dict:
     genres_raw = row.get("genres_clean") if "genres_clean" in row else row.get("genres", "")
     lang_raw = row.get("original_language") if "original_language" in row else row.get("language", "")
+    mt_raw = _safe_str(row.get("media_type", "movie")).lower()
+    media_type = mt_raw if mt_raw in ("movie", "tv") else "movie"
     return {
         "movieId": _safe_int(row.get("id") if "id" in row else row.get("movieId"), 0),
+        "media_type": media_type,
         "title": _safe_str(row.get("title", "")),
         "release_year": _safe_release_year(row),
         "director": _safe_str(row.get("director_clean", row.get("director", ""))),
@@ -703,12 +713,21 @@ def search_movies():
 
     start_t = time.perf_counter()
     q_lower = query.lower()
+    media_type_filter = request.args.get("media_type", "").strip().lower()
+    if media_type_filter not in ("movie", "tv"):
+        media_type_filter = ""
+    genre_filter = request.args.get("genre", "").strip().lower()[:40]
 
     with _model_lock:
         df = recommender.movies_df
         titles_l = _titles_lower
-        matches = df[titles_l.str.contains(q_lower, na=False, regex=False)]
-        if not matches.empty:
+        mask = titles_l.str.contains(q_lower, na=False, regex=False)
+        if media_type_filter and "media_type" in df.columns:
+            mask = mask & (df["media_type"].fillna("movie").astype(str).str.lower() == media_type_filter)
+        if genre_filter and "genres_clean" in df.columns:
+            mask = mask & df["genres_clean"].fillna("").astype(str).str.lower().str.contains(genre_filter, na=False, regex=False)
+        matches = df[mask]
+        if not matches.empty or media_type_filter or genre_filter:
             sorted_matches = matches.sort_values(by="vote_count", ascending=False).head(limit)
             results = [serialize_movie(row, recommendable=True) for _, row in sorted_matches.iterrows()]
             elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)

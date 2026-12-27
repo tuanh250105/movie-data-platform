@@ -1,0 +1,268 @@
+{
+  "phase": "M1_final_23373",
+  "catalog_media_type_counts": {
+    "movie": 22298,
+    "tv": 1075
+  },
+  "recommender": {
+    "catalog_size": 23373,
+    "vocab_size": 24534,
+    "nnz": 867384,
+    "csr_mib": 10.02,
+    "latency_median_ms": 2.68,
+    "latency_p95_ms": 3.01,
+    "tone_checks_top5": {
+      "155_The Dark Knight": [
+        {
+          "movieId": 49026,
+          "title": "The Dark Knight Rises",
+          "genres": "action, crime, drama, thriller",
+          "sim": 0.4501,
+          "final": 0.4865
+        },
+        {
+          "movieId": 272,
+          "title": "Batman Begins",
+          "genres": "drama, crime, action",
+          "sim": 0.3996,
+          "final": 0.4404
+        },
+        {
+          "movieId": 268,
+          "title": "Batman",
+          "genres": "fantasy, action, crime",
+          "sim": 0.2605,
+          "final": 0.3094
+        },
+        {
+          "movieId": 22803,
+          "title": "Law Abiding Citizen",
+          "genres": "drama, crime, thriller",
+          "sim": 0.2523,
+          "final": 0.3026
+        },
+        {
+          "movieId": 31598,
+          "title": "Q & A",
+          "genres": "action, thriller, crime",
+          "sim": 0.2701,
+          "final": 0.3022
+        }
+      ],
+      "157336_Interstellar": [
+        {
+          "movieId": 286217,
+          "title": "The Martian",
+          "genres": "science fiction, drama, adventure",
+          "sim": 0.2517,
+          "final": 0.307
+        },
+        {
+          "movieId": 181808,
+          "title": "Star Wars: The Last Jedi",
+          "genres": "adventure, action, science fiction",
+          "sim": 0.2492,
+          "final": 0.2965
+        },
+        {
+          "movieId": 811,
+          "title": "Silent Running",
+          "genres": "adventure, science fiction, drama",
+          "sim": 0.2379,
+          "final": 0.2778
+        },
+        {
+          "movieId": 455839,
+          "title": "Time Trap",
+          "genres": "science fiction, adventure",
+          "sim": 0.2351,
+          "final": 0.276
+        },
+        {
+          "movieId": 27205,
+          "title": "Inception",
+          "genres": "action, science fiction, adventure",
+          "sim": 0.2081,
+          "final": 0.2742
+        }
+      ],
+      "27205_Inception": [
+        {
+          "movieId": 72545,
+          "title": "Journey 2: The Mysterious Island",
+          "genres": "adventure, action, science fiction",
+          "sim": 0.2368,
+          "final": 0.2783
+        },
+        {
+          "movieId": 157336,
+          "title": "Interstellar",
+          "genres": "adventure, drama, science fiction",
+          "sim": 0.2081,
+          "final": 0.2751
+        },
+        {
+          "movieId": 102899,
+          "title": "Ant-Man",
+          "genres": "science fiction, adventure, action",
+          "sim": 0.2207,
+          "final": 0.2739
+        },
+        {
+          "movieId": 118340,
+          "title": "Guardians of the Galaxy",
+          "genres": "action, science fiction, adventure",
+          "sim": 0.2123,
+          "final": 0.2737
+        },
+        {
+          "movieId": 76341,
+          "title": "Mad Max: Fury Road",
+          "genres": "action, adventure, science fiction",
+          "sim": 0.2131,
+          "final": 0.2719
+        }
+      ],
+      "567973_Furie": [
+        {
+          "movieId": 988667,
+          "title": "Furies",
+          "genres": "action, drama, thriller",
+          "sim": 0.4067,
+          "final": 0.4302
+        },
+        {
+          "movieId": 293768,
+          "title": "Kidnap",
+          "genres": "action, thriller",
+          "sim": 0.2788,
+          "final": 0.3148
+        },
+        {
+          "movieId": 821937,
+          "title": "578: Magnum",
+          "genres": "action, thriller",
+          "sim": 0.2737,
+          "final": 0.3055
+        },
+        {
+          "movieId": 1289601,
+          "title": "Life After Fighting",
+          "genres": "action, drama, thriller",
+          "sim": 0.2619,
+          "final": 0.3007
+        },
+        {
+          "movieId": 51608,
+          "title": "The Man from Nowhere",
+          "genres": "action, thriller, crime",
+          "sim": 0.2495,
+          "final": 0.2998
+        }
+      ]
+    }
+  },
+  "movielens": {
+    "coverage": {
+      "movielens_total_movies": 9724,
+      "matched_movies_tv_free": 5577,
+      "movie_coverage_pct": 57.35,
+      "matched_ratings_tv_free": 84817,
+      "rating_coverage_pct": 84.11,
+      "tv_ids_excluded": 42,
+      "evaluated_users": 600
+    },
+    "test_at_10": {
+      "most_popular_train_only": {
+        "ndcg_at_10": 0.0667,
+        "hr_at_10": 0.3133,
+        "coverage_at_10_pct": 0.9
+      },
+      "tfidf_user_profile_pure_cosine": {
+        "ndcg_at_10": 0.0193,
+        "hr_at_10": 0.1183,
+        "coverage_at_10_pct": 24.64
+      },
+      "profile_tmdb_logvc_bayes": {
+        "ndcg_at_10": 0.067,
+        "hr_at_10": 0.3633,
+        "coverage_at_10_pct": 5.18
+      },
+      "profile_hybrid_leak_free": {
+        "ndcg_at_10": 0.0754,
+        "hr_at_10": 0.38,
+        "coverage_at_10_pct": 4.02
+      }
+    }
+  },
+  "sentiment": {
+    "clean_test": {
+      "samples": 2936,
+      "accuracy": 0.8627,
+      "balanced_accuracy": 0.8225,
+      "macro_f1": 0.8172,
+      "weighted_f1": 0.8638,
+      "roc_auc": 0.9178,
+      "positive_class": {
+        "precision": 0.9157,
+        "recall": 0.9013,
+        "f1_score": 0.9084
+      },
+      "negative_class": {
+        "precision": 0.7092,
+        "recall": 0.7437,
+        "f1_score": 0.726
+      },
+      "confusion_matrix": {
+        "true_negative": 534,
+        "false_positive": 184,
+        "false_negative": 219,
+        "true_positive": 1999
+      }
+    },
+    "full_test": {
+      "samples": 3258,
+      "accuracy": 0.8557,
+      "balanced_accuracy": 0.8156,
+      "macro_f1": 0.8,
+      "weighted_f1": 0.859,
+      "roc_auc": 0.9096,
+      "positive_class": {
+        "precision": 0.9245,
+        "recall": 0.8874,
+        "f1_score": 0.9056
+      },
+      "negative_class": {
+        "precision": 0.6512,
+        "recall": 0.7437,
+        "f1_score": 0.6944
+      },
+      "confusion_matrix": {
+        "true_negative": 534,
+        "false_positive": 184,
+        "false_negative": 286,
+        "true_positive": 2254
+      }
+    },
+    "negation_suite_20": "13/20",
+    "sentiment_scenarios_7": "3/7",
+    "cv_5x3_clean": {
+      "accuracy": {
+        "mean": 0.8591,
+        "std": 0.0043
+      },
+      "balanced_accuracy": {
+        "mean": 0.8181,
+        "std": 0.0087
+      },
+      "f1_macro": {
+        "mean": 0.8123,
+        "std": 0.0064
+      },
+      "roc_auc": {
+        "mean": 0.9137,
+        "std": 0.0048
+      }
+    }
+  }
+}

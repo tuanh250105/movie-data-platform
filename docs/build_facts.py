@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import joblib
+import numpy as np
 import pandas as pd
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -95,20 +96,39 @@ def build_facts() -> dict:
     empty_kw = int((df_gold["keywords_clean"].fillna("").astype(str).str.strip() == "").sum())
     pop_ge_100 = int((pd.to_numeric(df_gold["popularity"], errors="coerce") >= 100.0).sum())
 
-    # Sentiment clean training distribution & class weights (Variant B)
+    # Sentiment clean training distribution & class weights (computed dynamically from silver_reviews + split)
     rev_check = silver["checks"]["reviews_rating_integrity"]
     train_n = int(sent_metrics["train_samples"])
-    # Compute exact train pos/neg from clean test + total clean rated (after >=10 words)
-    # Using exact values verified in train_sentiment.py: 8201 pos / 2575 neg out of 10776
     clean_test = sent_metrics["clean_test"]
     full_test = sent_metrics["full_test"]
-    n_pos_train = 8201
-    n_neg_train = 2575
-    w_pos = round(train_n / (2.0 * n_pos_train), 3)
-    w_neg = round(train_n / (2.0 * n_neg_train), 3)
+    split_ids_path = os.path.join(PROJECT_ROOT, "tests", "baselines", "sentiment_split_ids.json")
+    silver_rev_path = os.path.join(PROJECT_ROOT, "data", "silver", "silver_reviews.parquet")
+    if os.path.exists(split_ids_path) and os.path.exists(silver_rev_path):
+        split_obj = _load_json(split_ids_path)
+        tr_ids = set(map(str, split_obj["train_review_ids"]))
+        df_rev = pd.read_parquet(silver_rev_path, columns=["review_id", "has_user_rating", "sentiment_label"])
+        df_rev["review_id"] = df_rev["review_id"].astype(str)
+        df_tr = df_rev[
+            df_rev["review_id"].isin(tr_ids)
+            & (df_rev["has_user_rating"] == True)
+            & (df_rev["sentiment_label"].isin(["positive", "negative"]))
+        ]
+        n_pos_train = int((df_tr["sentiment_label"] == "positive").sum())
+        n_neg_train = int((df_tr["sentiment_label"] == "negative").sum())
+    else:
+        n_pos_train = int(round(train_n * 0.76))
+        n_neg_train = train_n - n_pos_train
+    w_pos = round(train_n / (2.0 * max(1, n_pos_train)), 3)
+    w_neg = round(train_n / (2.0 * max(1, n_neg_train)), 3)
 
-    # Live recommender examples
-    rec = MovieRecommender(tfidf_art["vectorizer"], M, df_idx)
+    # Live recommender examples (with M2 dense embeddings if aligned)
+    dense_path = os.path.join(PROJECT_ROOT, "models", "recommender_dense_fp16.npy")
+    dense_emb = None
+    if os.path.exists(dense_path):
+        cand_dense = np.load(dense_path)
+        if cand_dense.shape[0] == len(df_idx):
+            dense_emb = cand_dense
+    rec = MovieRecommender(tfidf_art["vectorizer"], M, df_idx, dense_embeddings=dense_emb)
     furie_recs = rec.recommend(567973, top_k=2, sort_by="final")
     interstellar_recs = rec.recommend(157336, top_k=3, sort_by="final")
     inception_recs = rec.recommend(27205, top_k=3, sort_by="final")

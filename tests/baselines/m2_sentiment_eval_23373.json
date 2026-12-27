@@ -1,0 +1,347 @@
+{
+  "split_sizes": {
+    "train_total": 12094,
+    "cal_subset_from_train": 2000,
+    "clean_test": 3007,
+    "full_test": 3258
+  },
+  "m1_baseline": {
+    "model_mb": 0.46,
+    "latency_median_ms": 1.36,
+    "latency_p95_ms": 4.49,
+    "clean_test": {
+      "samples": 3007,
+      "accuracy": 0.865,
+      "balanced_accuracy": 0.8234,
+      "macro_f1": 0.8176,
+      "roc_auc": 0.9184
+    },
+    "full_test": {
+      "samples": 3258,
+      "accuracy": 0.8557,
+      "balanced_accuracy": 0.8156,
+      "macro_f1": 0.8,
+      "roc_auc": 0.9096
+    },
+    "negation_suite_20": "13/20",
+    "sentiment_scenarios_7": "3/7"
+  },
+  "candidates": {
+    "distilbert_sst2_int8": {
+      "repo_id": "Xenova/distilbert-base-uncased-finetuned-sst-2-english",
+      "onnx_file": "onnx/model_int8.onnx",
+      "model_mb": 64.25,
+      "latency_single_req_2t_median_ms": 88.21,
+      "latency_single_req_2t_p95_ms": 158.15,
+      "zero_shot": {
+        "clean_test": {
+          "samples": 3007,
+          "accuracy": 0.7971,
+          "balanced_accuracy": 0.8089,
+          "macro_f1": 0.7585,
+          "roc_auc": 0.8813
+        },
+        "full_test": {
+          "samples": 3258,
+          "accuracy": 0.7879,
+          "balanced_accuracy": 0.8035,
+          "macro_f1": 0.7421,
+          "roc_auc": 0.8745
+        },
+        "negation_suite_20": "18/20",
+        "sentiment_scenarios_7": "5/7",
+        "scenarios_details": [
+          {
+            "expected": "positive",
+            "predicted": "positive",
+            "pos_prob": 0.9999,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0002,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0003,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "positive",
+            "pos_prob": 0.9993,
+            "ok": false
+          },
+          {
+            "expected": "positive",
+            "predicted": "negative",
+            "pos_prob": 0.2466,
+            "ok": false
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0011,
+            "ok": true
+          },
+          {
+            "expected": "positive",
+            "predicted": "positive",
+            "pos_prob": 0.998,
+            "ok": true
+          }
+        ]
+      },
+      "platt_calibrated": {
+        "coef": [
+          0.3207
+        ],
+        "intercept": -0.1107,
+        "clean_test": {
+          "samples": 3007,
+          "accuracy": 0.7918,
+          "balanced_accuracy": 0.8088,
+          "macro_f1": 0.7545,
+          "roc_auc": 0.8813
+        },
+        "full_test": {
+          "samples": 3258,
+          "accuracy": 0.7827,
+          "balanced_accuracy": 0.8037,
+          "macro_f1": 0.7383,
+          "roc_auc": 0.8745
+        },
+        "negation_suite_20": "17/20",
+        "sentiment_scenarios_7": "5/7"
+      },
+      "hybrid_with_m1_lr": {
+        "coef_transformer_vs_m1": [
+          -0.0131,
+          4.1778
+        ],
+        "intercept": 0.2113,
+        "clean_test": {
+          "samples": 3007,
+          "accuracy": 0.8653,
+          "balanced_accuracy": 0.8174,
+          "macro_f1": 0.8157,
+          "roc_auc": 0.9174
+        },
+        "full_test": {
+          "samples": 3258,
+          "accuracy": 0.8564,
+          "balanced_accuracy": 0.8095,
+          "macro_f1": 0.7983,
+          "roc_auc": 0.9085
+        },
+        "negation_suite_20": "15/20",
+        "sentiment_scenarios_7": "3/7",
+        "scenarios_details": [
+          {
+            "expected": "positive",
+            "predicted": "positive",
+            "pos_prob": 0.9998,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "positive",
+            "pos_prob": 0.9177,
+            "ok": false
+          },
+          {
+            "expected": "negative",
+            "predicted": "positive",
+            "pos_prob": 0.8554,
+            "ok": false
+          },
+          {
+            "expected": "positive",
+            "predicted": "negative",
+            "pos_prob": 0.0,
+            "ok": false
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0,
+            "ok": true
+          },
+          {
+            "expected": "positive",
+            "predicted": "negative",
+            "pos_prob": 0.0279,
+            "ok": false
+          }
+        ]
+      }
+    },
+    "twitter_roberta_int8": {
+      "repo_id": "Xenova/twitter-roberta-base-sentiment-latest",
+      "onnx_file": "onnx/model_int8.onnx",
+      "model_mb": 120.07,
+      "latency_single_req_2t_median_ms": 173.64,
+      "latency_single_req_2t_p95_ms": 248.87,
+      "zero_shot": {
+        "clean_test": {
+          "samples": 3007,
+          "accuracy": 0.7054,
+          "balanced_accuracy": 0.72,
+          "macro_f1": 0.6647,
+          "roc_auc": 0.8104
+        },
+        "full_test": {
+          "samples": 3258,
+          "accuracy": 0.7029,
+          "balanced_accuracy": 0.719,
+          "macro_f1": 0.6548,
+          "roc_auc": 0.8071
+        },
+        "negation_suite_20": "16/20",
+        "sentiment_scenarios_7": "5/7",
+        "scenarios_details": [
+          {
+            "expected": "positive",
+            "predicted": "positive",
+            "pos_prob": 0.9944,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0068,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0426,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "positive",
+            "pos_prob": 0.9951,
+            "ok": false
+          },
+          {
+            "expected": "positive",
+            "predicted": "negative",
+            "pos_prob": 0.0279,
+            "ok": false
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0099,
+            "ok": true
+          },
+          {
+            "expected": "positive",
+            "predicted": "positive",
+            "pos_prob": 0.9918,
+            "ok": true
+          }
+        ]
+      },
+      "platt_calibrated": {
+        "coef": [
+          0.4425
+        ],
+        "intercept": -0.0268,
+        "clean_test": {
+          "samples": 3007,
+          "accuracy": 0.7017,
+          "balanced_accuracy": 0.7204,
+          "macro_f1": 0.6626,
+          "roc_auc": 0.8104
+        },
+        "full_test": {
+          "samples": 3258,
+          "accuracy": 0.6995,
+          "balanced_accuracy": 0.7199,
+          "macro_f1": 0.653,
+          "roc_auc": 0.8071
+        },
+        "negation_suite_20": "16/20",
+        "sentiment_scenarios_7": "5/7"
+      },
+      "hybrid_with_m1_lr": {
+        "coef_transformer_vs_m1": [
+          -0.1128,
+          4.3327
+        ],
+        "intercept": 0.2492,
+        "clean_test": {
+          "samples": 3007,
+          "accuracy": 0.864,
+          "balanced_accuracy": 0.8141,
+          "macro_f1": 0.8134,
+          "roc_auc": 0.9145
+        },
+        "full_test": {
+          "samples": 3258,
+          "accuracy": 0.856,
+          "balanced_accuracy": 0.8068,
+          "macro_f1": 0.797,
+          "roc_auc": 0.9055
+        },
+        "negation_suite_20": "13/20",
+        "sentiment_scenarios_7": "3/7",
+        "scenarios_details": [
+          {
+            "expected": "positive",
+            "predicted": "positive",
+            "pos_prob": 0.9998,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0,
+            "ok": true
+          },
+          {
+            "expected": "negative",
+            "predicted": "positive",
+            "pos_prob": 0.9411,
+            "ok": false
+          },
+          {
+            "expected": "negative",
+            "predicted": "positive",
+            "pos_prob": 0.7976,
+            "ok": false
+          },
+          {
+            "expected": "positive",
+            "predicted": "negative",
+            "pos_prob": 0.0,
+            "ok": false
+          },
+          {
+            "expected": "negative",
+            "predicted": "negative",
+            "pos_prob": 0.0,
+            "ok": true
+          },
+          {
+            "expected": "positive",
+            "predicted": "negative",
+            "pos_prob": 0.0162,
+            "ok": false
+          }
+        ]
+      }
+    }
+  }
+}

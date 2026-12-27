@@ -12,140 +12,140 @@
   },
   "bronze": {
     "status": "SUCCESS",
-    "timestamp": "2026-12-26T02:37:49Z",
+    "timestamp": "2026-12-27T14:30:01Z",
     "total_tables": 6,
-    "total_records": 93973,
-    "movies_count": 15871,
+    "total_records": 133258,
+    "movies_count": 23373,
     "media_type_counts": {
-      "movie": 15421,
-      "tv": 450
+      "movie": 22298,
+      "tv": 1075
     },
-    "reviews_count": 14618,
-    "total_csv_kb": 113032.87,
-    "total_parquet_kb": 42536.39,
-    "total_csv_mb": 110.38,
-    "total_parquet_mb": 41.54,
-    "parquet_savings_pct": 62.37,
+    "reviews_count": 16393,
+    "total_csv_kb": 160544.69,
+    "total_parquet_kb": 57991.19,
+    "total_csv_mb": 156.78,
+    "total_parquet_mb": 56.63,
+    "parquet_savings_pct": 63.88,
     "tables": {
       "movies_metadata": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 21,
-        "csv_size_kb": 17830.15,
-        "parquet_size_kb": 6696.36
+        "csv_size_kb": 25611.74,
+        "parquet_size_kb": 9718.4
       },
       "credits": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 3,
-        "csv_size_kb": 66394.05,
-        "parquet_size_kb": 19557.09
+        "csv_size_kb": 101692.3,
+        "parquet_size_kb": 29692.8
       },
       "keywords": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 2,
-        "csv_size_kb": 6475.51,
-        "parquet_size_kb": 1994.31
+        "csv_size_kb": 8144.18,
+        "parquet_size_kb": 2517.4
       },
       "links": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 3,
-        "csv_size_kb": 339.32,
-        "parquet_size_kb": 314.78
+        "csv_size_kb": 498.87,
+        "parquet_size_kb": 469.12
       },
       "ratings": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 4,
-        "csv_size_kb": 402.49,
-        "parquet_size_kb": 142.71
+        "csv_size_kb": 590.61,
+        "parquet_size_kb": 206.39
       },
       "reviews": {
-        "row_count": 14618,
+        "row_count": 16393,
         "col_count": 6,
-        "csv_size_kb": 21591.35,
-        "parquet_size_kb": 13831.14
+        "csv_size_kb": 24006.99,
+        "parquet_size_kb": 15387.08
       }
     }
   },
   "silver": {
     "status": "SUCCESS",
-    "timestamp": "2026-12-26T02:37:52Z",
+    "timestamp": "2026-12-27T14:40:25Z",
     "total_tables": 4,
-    "total_records": 62231,
-    "movies_count": 15871,
-    "reviews_total": 14618,
-    "reviews_rated": 13544,
-    "reviews_unlabeled": 1074,
-    "reviews_positive": 10300,
-    "reviews_negative": 3244,
-    "reviews_positive_pct": 76.05,
-    "reviews_negative_pct": 23.95,
-    "total_parquet_kb": 46201.78,
-    "total_parquet_mb": 45.12,
-    "total_csv_kb": 119815.18,
-    "total_csv_mb": 117.01,
-    "parquet_savings_pct": 61.44,
+    "total_records": 86512,
+    "movies_count": 23373,
+    "reviews_total": 16393,
+    "reviews_rated": 15173,
+    "reviews_unlabeled": 1220,
+    "reviews_positive": 11557,
+    "reviews_negative": 3616,
+    "reviews_positive_pct": 76.17,
+    "reviews_negative_pct": 23.83,
+    "total_parquet_kb": 63405.8,
+    "total_parquet_mb": 61.92,
+    "total_csv_kb": 170418.12,
+    "total_csv_mb": 166.42,
+    "parquet_savings_pct": 62.79,
     "tables": {
       "silver_movies": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 24,
-        "file_size_kb": 7269.53
+        "file_size_kb": 10530.84
       },
       "silver_credits": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 7,
-        "file_size_kb": 22069.11
+        "file_size_kb": 33674.65
       },
       "silver_keywords": {
-        "row_count": 15871,
+        "row_count": 23373,
         "col_count": 3,
-        "file_size_kb": 3023.39
+        "file_size_kb": 3804.1
       },
       "silver_reviews": {
-        "row_count": 14618,
+        "row_count": 16393,
         "col_count": 8,
-        "file_size_kb": 13839.75
+        "file_size_kb": 15396.21
       }
     }
   },
   "gold": {
     "status": "SUCCESS",
-    "timestamp": "2026-12-26T02:37:56Z",
-    "row_count": 15871,
-    "col_count": 20,
-    "parquet_size_kb": 15171.94,
-    "parquet_size_mb": 14.82,
-    "csv_size_kb": 30581.85,
-    "csv_size_mb": 29.87,
-    "parquet_savings_pct": 50.39,
+    "timestamp": "2026-12-27T16:36:01Z",
+    "row_count": 23373,
+    "col_count": 21,
+    "parquet_size_kb": 22117.84,
+    "parquet_size_mb": 21.6,
+    "csv_size_kb": 44096.88,
+    "csv_size_mb": 43.06,
+    "parquet_savings_pct": 49.84,
     "null_soup_count": 0,
     "empty_soup_count": 0
   },
   "dataset_quality": {
     "duplicate_titles_definition": "Exact match after trimming whitespace (title.str.strip(), case-sensitive). Case-insensitive normalization (title.str.strip().str.lower()) is also recorded below.",
-    "duplicate_titles_count": 520,
-    "duplicate_movies_affected": 1105,
-    "duplicate_movies_pct": 6.96,
-    "duplicate_titles_case_insensitive_count": 524,
-    "duplicate_movies_case_insensitive_affected": 1115,
-    "duplicate_movies_case_insensitive_pct": 7.03,
-    "empty_keywords_count": 1128,
-    "empty_keywords_pct": 7.11,
+    "duplicate_titles_count": 923,
+    "duplicate_movies_affected": 2009,
+    "duplicate_movies_pct": 8.6,
+    "duplicate_titles_case_insensitive_count": 938,
+    "duplicate_movies_case_insensitive_affected": 2045,
+    "duplicate_movies_case_insensitive_pct": 8.75,
+    "empty_keywords_count": 2833,
+    "empty_keywords_pct": 12.12,
     "popularity_ge_100_count": 136,
-    "popularity_ge_100_pct": 0.86
+    "popularity_ge_100_pct": 0.58
   },
   "recommender": {
-    "vocab_size": 20000,
-    "catalog_size": 15871,
-    "nnz": 982996,
-    "density_pct": 0.3097,
-    "csr_data_mib": 7.5,
-    "csr_indices_mib": 3.75,
-    "csr_indptr_mib": 0.061,
-    "csr_total_mib": 11.31,
-    "csr_transpose_total_mib": 11.33,
-    "serving_both_csr_mib": 22.64,
-    "dense_nv_gib": 2.36,
-    "csr_vs_dense_nv_savings_pct": 99.53,
-    "dense_nn_similarity_gib": 1.88,
+    "vocab_size": 24534,
+    "catalog_size": 23373,
+    "nnz": 867384,
+    "density_pct": 0.1513,
+    "csr_data_mib": 6.62,
+    "csr_indices_mib": 3.31,
+    "csr_indptr_mib": 0.089,
+    "csr_total_mib": 10.02,
+    "csr_transpose_total_mib": 10.02,
+    "serving_both_csr_mib": 20.04,
+    "dense_nv_gib": 4.27,
+    "csr_vs_dense_nv_savings_pct": 99.77,
+    "dense_nn_similarity_gib": 4.07,
     "weights": {
       "similarity": 0.9,
       "rating": 0.08,
@@ -156,56 +156,56 @@
         {
           "title": "Furies",
           "year": 2022,
-          "sim": 0.2374,
-          "final": 0.2701,
+          "sim": 0.5219,
+          "final": 0.5339,
           "pop": 2.19
         },
         {
-          "title": "The Furious",
-          "year": 2026,
-          "sim": 0.173,
-          "final": 0.2359,
-          "pop": 75.15
+          "title": "Kidnap",
+          "year": 2017,
+          "sim": 0.3708,
+          "final": 0.3976,
+          "pop": 4.9
         }
       ],
       "interstellar_top3": [
         {
-          "title": "Holiday on Mars",
-          "year": 2020,
-          "sim": 0.2675,
-          "final": 0.2674
+          "title": "The Martian",
+          "year": 2015,
+          "sim": 0.3766,
+          "final": 0.4194
         },
         {
-          "title": "Lightyear",
-          "year": 2022,
-          "sim": 0.1968,
-          "final": 0.2343
+          "title": "Star Wars: The Last Jedi",
+          "year": 2017,
+          "sim": 0.363,
+          "final": 0.399
         },
         {
-          "title": "Passengers",
-          "year": 2016,
-          "sim": 0.1923,
-          "final": 0.2305
+          "title": "Time Trap",
+          "year": 2017,
+          "sim": 0.3562,
+          "final": 0.385
         }
       ],
       "inception_top3": [
         {
-          "title": "Dreambuilders",
-          "year": 2020,
-          "sim": 0.1206,
-          "final": 0.1694
+          "title": "Interstellar",
+          "year": 2014,
+          "sim": 0.3261,
+          "final": 0.3814
         },
         {
-          "title": "Twice Upon a Time",
-          "year": 1983,
-          "sim": 0.1282,
-          "final": 0.1686
+          "title": "Journey 2: The Mysterious Island",
+          "year": 2012,
+          "sim": 0.3404,
+          "final": 0.3715
         },
         {
-          "title": "Little Nemo: Adventures in Slumberland",
-          "year": 1989,
-          "sim": 0.1196,
-          "final": 0.1636
+          "title": "Guardians of the Galaxy",
+          "year": 2014,
+          "sim": 0.3171,
+          "final": 0.368
         }
       ]
     }
@@ -213,196 +213,196 @@
   "sentiment": {
     "variant_name": "variant_b",
     "model_type": "TF-IDF (Negation-Preserving) + Balanced Logistic Regression",
-    "pipeline_size_kb": 189.54,
-    "total_reviews_ge10_words": 14524,
-    "train_samples_clean": 10776,
-    "train_pos": 8201,
-    "train_neg": 2575,
-    "train_pos_pct": 76.1,
-    "train_neg_pct": 23.9,
-    "w_pos": 0.657,
-    "w_neg": 2.092,
-    "dropped_samples_train": 843,
-    "dropped_samples_test": 201,
+    "pipeline_size_kb": 476.01,
+    "total_reviews_ge10_words": 16288,
+    "train_samples_clean": 11763,
+    "train_pos": 9224,
+    "train_neg": 2870,
+    "train_pos_pct": 78.4,
+    "train_neg_pct": 24.4,
+    "w_pos": 0.638,
+    "w_neg": 2.049,
+    "dropped_samples_train": 1267,
+    "dropped_samples_test": 322,
     "clean_test": {
-      "samples": 2704,
-      "accuracy": 0.8539,
-      "balanced_accuracy": 0.8123,
-      "macro_f1": 0.804,
-      "weighted_f1": 0.8558,
-      "roc_auc": 0.9061,
+      "samples": 2936,
+      "accuracy": 0.8627,
+      "balanced_accuracy": 0.8225,
+      "macro_f1": 0.8172,
+      "weighted_f1": 0.8638,
+      "roc_auc": 0.9178,
       "positive_class": {
-        "precision": 0.9144,
-        "recall": 0.8917,
-        "f1_score": 0.9029
+        "precision": 0.9157,
+        "recall": 0.9013,
+        "f1_score": 0.9084
       },
       "negative_class": {
-        "precision": 0.6791,
-        "recall": 0.7329,
-        "f1_score": 0.705
+        "precision": 0.7092,
+        "recall": 0.7437,
+        "f1_score": 0.726
       },
       "confusion_matrix": {
-        "true_negative": 472,
-        "false_positive": 172,
-        "false_negative": 223,
-        "true_positive": 1837
+        "true_negative": 534,
+        "false_positive": 184,
+        "false_negative": 219,
+        "true_positive": 1999
       }
     },
     "full_test": {
-      "samples": 2905,
-      "accuracy": 0.8461,
-      "balanced_accuracy": 0.8056,
-      "macro_f1": 0.7887,
-      "weighted_f1": 0.85,
-      "roc_auc": 0.8982,
+      "samples": 3258,
+      "accuracy": 0.8557,
+      "balanced_accuracy": 0.8156,
+      "macro_f1": 0.8,
+      "weighted_f1": 0.859,
+      "roc_auc": 0.9096,
       "positive_class": {
-        "precision": 0.9203,
-        "recall": 0.8784,
-        "f1_score": 0.8988
+        "precision": 0.9245,
+        "recall": 0.8874,
+        "f1_score": 0.9056
       },
       "negative_class": {
-        "precision": 0.6319,
-        "recall": 0.7329,
-        "f1_score": 0.6786
+        "precision": 0.6512,
+        "recall": 0.7437,
+        "f1_score": 0.6944
       },
       "confusion_matrix": {
-        "true_negative": 472,
-        "false_positive": 172,
-        "false_negative": 275,
-        "true_positive": 1986
+        "true_negative": 534,
+        "false_positive": 184,
+        "false_negative": 286,
+        "true_positive": 2254
       }
     },
     "cv_5x3_variant_b_clean": {
       "accuracy": {
-        "mean": 0.8513,
-        "std": 0.0066
+        "mean": 0.8605,
+        "std": 0.0063
       },
       "macro_f1": {
-        "mean": 0.8042,
-        "std": 0.008
+        "mean": 0.8146,
+        "std": 0.0082
       },
       "balanced_accuracy": {
-        "mean": 0.8182,
-        "std": 0.0075
+        "mean": 0.8208,
+        "std": 0.0088
       },
       "roc_auc": {
-        "mean": 0.9086,
-        "std": 0.0042
+        "mean": 0.9138,
+        "std": 0.0067
       },
       "negative_f1": {
-        "mean": 0.7081,
-        "std": 0.0116
+        "mean": 0.7223,
+        "std": 0.0125
       }
     },
     "cv_5x3_all": {
       "baseline_full": {
         "accuracy": {
-          "mean": 0.8465,
-          "std": 0.007
+          "mean": 0.859,
+          "std": 0.0057
         },
         "macro_f1": {
-          "mean": 0.7898,
-          "std": 0.0081
+          "mean": 0.8011,
+          "std": 0.0082
         },
         "balanced_accuracy": {
-          "mean": 0.8077,
-          "std": 0.0069
+          "mean": 0.8111,
+          "std": 0.0096
         },
         "roc_auc": {
-          "mean": 0.8995,
-          "std": 0.004
+          "mean": 0.9075,
+          "std": 0.0058
         },
         "negative_f1": {
-          "mean": 0.6807,
-          "std": 0.0114
+          "mean": 0.6939,
+          "std": 0.013
         }
       },
       "baseline_clean": {
         "accuracy": {
-          "mean": 0.8494,
-          "std": 0.0073
+          "mean": 0.8597,
+          "std": 0.0071
         },
         "macro_f1": {
-          "mean": 0.8001,
-          "std": 0.0085
+          "mean": 0.8115,
+          "std": 0.0095
         },
         "balanced_accuracy": {
-          "mean": 0.8112,
-          "std": 0.0075
+          "mean": 0.8143,
+          "std": 0.0101
         },
         "roc_auc": {
-          "mean": 0.9039,
-          "std": 0.0046
+          "mean": 0.9114,
+          "std": 0.0062
         },
         "negative_f1": {
-          "mean": 0.7008,
-          "std": 0.0121
+          "mean": 0.7163,
+          "std": 0.0146
         }
       },
       "variant_a_full": {
         "accuracy": {
-          "mean": 0.8481,
-          "std": 0.0055
+          "mean": 0.8603,
+          "std": 0.0057
         },
         "macro_f1": {
-          "mean": 0.7923,
-          "std": 0.0065
+          "mean": 0.8031,
+          "std": 0.0083
         },
         "balanced_accuracy": {
-          "mean": 0.8108,
-          "std": 0.0062
+          "mean": 0.8133,
+          "std": 0.0098
         },
         "roc_auc": {
-          "mean": 0.9024,
-          "std": 0.0037
+          "mean": 0.9085,
+          "std": 0.0063
         },
         "negative_f1": {
-          "mean": 0.6846,
-          "std": 0.0095
+          "mean": 0.6969,
+          "std": 0.0132
         }
       },
       "variant_a_clean": {
         "accuracy": {
-          "mean": 0.852,
-          "std": 0.0061
+          "mean": 0.861,
+          "std": 0.0067
         },
         "macro_f1": {
-          "mean": 0.8035,
-          "std": 0.0074
+          "mean": 0.8134,
+          "std": 0.0092
         },
         "balanced_accuracy": {
-          "mean": 0.8148,
-          "std": 0.0069
+          "mean": 0.8164,
+          "std": 0.0101
         },
         "roc_auc": {
-          "mean": 0.907,
-          "std": 0.0041
+          "mean": 0.9124,
+          "std": 0.0066
         },
         "negative_f1": {
-          "mean": 0.7059,
-          "std": 0.0107
+          "mean": 0.7192,
+          "std": 0.0143
         }
       },
       "variant_b_clean": {
         "accuracy": {
-          "mean": 0.8513,
-          "std": 0.0066
+          "mean": 0.8605,
+          "std": 0.0063
         },
         "macro_f1": {
-          "mean": 0.8042,
-          "std": 0.008
+          "mean": 0.8146,
+          "std": 0.0082
         },
         "balanced_accuracy": {
-          "mean": 0.8182,
-          "std": 0.0075
+          "mean": 0.8208,
+          "std": 0.0088
         },
         "roc_auc": {
-          "mean": 0.9086,
-          "std": 0.0042
+          "mean": 0.9138,
+          "std": 0.0067
         },
         "negative_f1": {
-          "mean": 0.7081,
-          "std": 0.0116
+          "mean": 0.7223,
+          "std": 0.0125
         }
       }
     },

@@ -60,12 +60,21 @@ def build_gold_features():
 
     # 1. Select and merge relevant columns
     print("[Gold 2/3] Merging multi-task attributes...", flush=True)
-    df_gold = df_movies[[
+    base_cols = [
         "id", "title", "original_title", "overview", "release_date",
         "runtime", "popularity", "vote_average", "vote_count",
         "original_language", "poster_path", "genres_clean",
         "production_companies_clean", "production_countries_clean"
-    ]].copy()
+    ]
+    if "media_type" in df_movies.columns:
+        base_cols.insert(1, "media_type")
+    df_gold = df_movies[base_cols].copy()
+    if "media_type" not in df_gold.columns:
+        df_gold.insert(1, "media_type", "movie")
+    df_gold["media_type"] = (
+        df_gold["media_type"].fillna("movie").astype(str).str.strip().str.lower()
+        .where(lambda s: s.isin(["movie", "tv"]), "movie")
+    )
 
     df_gold = df_gold.merge(
         df_credits[["id", "top_cast_clean", "director_clean", "writers_producers_clean"]],

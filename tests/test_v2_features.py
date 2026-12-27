@@ -269,7 +269,7 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         archive = create_backup(out_dir, self.test_db, os.path.join(PROJECT_ROOT, "models"))
         restore_dir = os.path.join(self.tmpdir.name, "restored")
         res = restore_backup(archive, restore_dir)
-        self.assertEqual(res["verified_files"], 5)
+        self.assertEqual(res["verified_files"], 6)
         restored_store = UserStore(os.path.join(restore_dir, "users.db"))
         self.assertEqual(restored_store.get_user_state("u-backup")["likes"], [155])
 
@@ -312,7 +312,16 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
         d155 = r155.get_json()
         self.assertIn("0.90 Sim + 0.08 Rating + 0.02 Pop", d155["strategy"]["weights"])
         top10_ids = [m["movieId"] for m in d155["recommendations"]]
-        self.assertEqual(top10_ids, [49026, 272, 414906, 268, 40662, 2098, 364, 14919, 22803, 736073])
+        self.assertEqual(top10_ids, [49026, 272, 268, 414906, 31598, 22803, 414, 475557, 148866, 51608])
+
+        # (a2) M1/M2 Tone & Semantic checks: Interstellar (157336) & Inception (27205) free of animation in top-5,
+        # and M2 dense hybrid places Interstellar (157336) #1 for Inception (27205)
+        for probe_id in (157336, 27205):
+            rp = self.client.get(f"/api/recommend/{probe_id}?top_k=5").get_json()
+            if probe_id == 27205:
+                self.assertEqual(rp["recommendations"][0]["movieId"], 157336)
+            for rec in rp["recommendations"]:
+                self.assertNotIn("animation", str(rec.get("genres", "")).lower())
 
         # (b) /api/recommend/personal uses 0.50/0.25/0.25 (TMDb Bayesian + log1p vote_count)
         self.assertEqual(self.client.post("/api/feedback", json={"movieId": 155, "action": "like"}).status_code, 200)
@@ -426,6 +435,37 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
             )
             self.assertEqual(r_rp.returncode, 2)
             self.assertIn("PIPELINE LOCK BUSY", r_rp.stderr)
+
+    def test_media_type_filter_and_because_you_liked_explanation(self):
+        # 1. Filter by media_type=tv returns only TV series
+        r_tv = self.client.get("/api/search?q=game&media_type=tv&limit=10")
+        self.assertEqual(r_tv.status_code, 200)
+        d_tv = r_tv.get_json()
+        self.assertGreater(d_tv["count"], 0)
+        self.assertTrue(all(item["media_type"] == "tv" for item in d_tv["results"]))
+
+        # 2. Filter by media_type=movie & genre=action returns only action movies
+        r_mv = self.client.get("/api/search?q=batman&media_type=movie&genre=action&limit=10")
+        self.assertEqual(r_mv.status_code, 200)
+        d_mv = r_mv.get_json()
+        self.assertGreater(d_mv["count"], 0)
+        for item in d_mv["results"]:
+            self.assertEqual(item["media_type"], "movie")
+            self.assertIn("action", item["genres"].lower())
+
+        # 3. /api/recommend/personal returns "because_you_liked" explanation when user has likes
+        r_fb = self.client.post("/api/feedback", json={"movieId": 155, "action": "like"}, headers={"Origin": "http://localhost"})
+        self.assertEqual(r_fb.status_code, 200)
+        r_per = self.client.get("/api/recommend/personal?top_k=5")
+        self.assertEqual(r_per.status_code, 200)
+        d_per = r_per.get_json()
+        self.assertEqual(d_per["strategy"], "hybrid_user_profile")
+        self.assertGreater(len(d_per["recommendations"]), 0)
+        for rec in d_per["recommendations"]:
+            self.assertIn("media_type", rec)
+            self.assertIn("because_you_liked", rec)
+            self.assertEqual(rec["because_you_liked"]["movieId"], 155)
+            self.assertEqual(rec["because_you_liked"]["title"], "The Dark Knight")
 
 
 if __name__ == "__main__":

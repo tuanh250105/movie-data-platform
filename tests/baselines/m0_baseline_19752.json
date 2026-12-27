@@ -1,0 +1,268 @@
+{
+  "phase": "M0_baseline_19752",
+  "catalog_media_type_counts": {
+    "movie": 19029,
+    "tv": 723
+  },
+  "recommender": {
+    "catalog_size": 19752,
+    "vocab_size": 20000,
+    "nnz": 1194236,
+    "csr_mib": 13.74,
+    "latency_median_ms": 5.96,
+    "latency_p95_ms": 9.25,
+    "tone_checks_top5": {
+      "155_The Dark Knight": [
+        {
+          "movieId": 49026,
+          "title": "The Dark Knight Rises",
+          "genres": "action, crime, drama, thriller",
+          "sim": 0.3944,
+          "final": 0.4242
+        },
+        {
+          "movieId": 272,
+          "title": "Batman Begins",
+          "genres": "drama, crime, action",
+          "sim": 0.3583,
+          "final": 0.3892
+        },
+        {
+          "movieId": 414906,
+          "title": "The Batman",
+          "genres": "crime, mystery, thriller",
+          "sim": 0.298,
+          "final": 0.3358
+        },
+        {
+          "movieId": 268,
+          "title": "Batman",
+          "genres": "fantasy, action, crime",
+          "sim": 0.2844,
+          "final": 0.3167
+        },
+        {
+          "movieId": 40662,
+          "title": "Batman: Under the Red Hood",
+          "genres": "mystery, crime, animation",
+          "sim": 0.256,
+          "final": 0.2935
+        }
+      ],
+      "157336_Interstellar": [
+        {
+          "movieId": 2985,
+          "title": "Andromeda",
+          "genres": "action & adventure, drama, sci-fi & fantasy",
+          "sim": 0.2058,
+          "final": 0.2473
+        },
+        {
+          "movieId": 63639,
+          "title": "The Expanse",
+          "genres": "drama, mystery, sci-fi & fantasy",
+          "sim": 0.1794,
+          "final": 0.2384
+        },
+        {
+          "movieId": 718789,
+          "title": "Lightyear",
+          "genres": "animation, science fiction, family, adventure",
+          "sim": 0.1971,
+          "final": 0.2346
+        },
+        {
+          "movieId": 727246,
+          "title": "Holiday on Mars",
+          "genres": "comedy, science fiction",
+          "sim": 0.2308,
+          "final": 0.2344
+        },
+        {
+          "movieId": 1972,
+          "title": "Battlestar Galactica",
+          "genres": "sci-fi & fantasy, action & adventure, drama",
+          "sim": 0.1742,
+          "final": 0.2336
+        }
+      ],
+      "27205_Inception": [
+        {
+          "movieId": 586742,
+          "title": "Dreambuilders",
+          "genres": "animation, adventure, family",
+          "sim": 0.1213,
+          "final": 0.1701
+        },
+        {
+          "movieId": 36751,
+          "title": "Twice Upon a Time",
+          "genres": "animation, comedy, adventure, fantasy",
+          "sim": 0.1285,
+          "final": 0.169
+        },
+        {
+          "movieId": 161715,
+          "title": "Doraemon: Nobita's Three Visionary Swordsmen",
+          "genres": "animation, family, adventure, comedy, fantasy, science fiction",
+          "sim": 0.1097,
+          "final": 0.1586
+        },
+        {
+          "movieId": 10133,
+          "title": "Cypher",
+          "genres": "thriller, science fiction",
+          "sim": 0.1138,
+          "final": 0.1562
+        },
+        {
+          "movieId": 22611,
+          "title": "Little Nemo: Adventures in Slumberland",
+          "genres": "adventure, animation, family, fantasy",
+          "sim": 0.1102,
+          "final": 0.1552
+        }
+      ],
+      "567973_Furie": [
+        {
+          "movieId": 988667,
+          "title": "Furies",
+          "genres": "action, drama, thriller",
+          "sim": 0.25,
+          "final": 0.2814
+        },
+        {
+          "movieId": 1280738,
+          "title": "The Furious",
+          "genres": "action, crime, thriller",
+          "sim": 0.1779,
+          "final": 0.2403
+        },
+        {
+          "movieId": 678512,
+          "title": "Sound of Freedom",
+          "genres": "action, drama",
+          "sim": 0.189,
+          "final": 0.2355
+        },
+        {
+          "movieId": 34626,
+          "title": "Merantau",
+          "genres": "action, drama, thriller",
+          "sim": 0.1844,
+          "final": 0.2182
+        },
+        {
+          "movieId": 875104,
+          "title": "Ip Man: The Awakening",
+          "genres": "action, adventure, history, drama",
+          "sim": 0.1795,
+          "final": 0.2163
+        }
+      ]
+    }
+  },
+  "movielens": {
+    "coverage": {
+      "movielens_total_movies": 9724,
+      "matched_movies_tv_free": 5282,
+      "movie_coverage_pct": 54.32,
+      "matched_ratings_tv_free": 83425,
+      "rating_coverage_pct": 82.73,
+      "tv_ids_excluded": 30,
+      "evaluated_users": 600
+    },
+    "test_at_10": {
+      "most_popular_train_only": {
+        "ndcg_at_10": 0.0661,
+        "hr_at_10": 0.3117,
+        "coverage_at_10_pct": 0.95
+      },
+      "tfidf_user_profile_pure_cosine": {
+        "ndcg_at_10": 0.0292,
+        "hr_at_10": 0.1767,
+        "coverage_at_10_pct": 21.49
+      },
+      "profile_tmdb_logvc_bayes": {
+        "ndcg_at_10": 0.066,
+        "hr_at_10": 0.3383,
+        "coverage_at_10_pct": 5.13
+      },
+      "profile_hybrid_leak_free": {
+        "ndcg_at_10": 0.0771,
+        "hr_at_10": 0.36,
+        "coverage_at_10_pct": 3.09
+      }
+    }
+  },
+  "sentiment": {
+    "clean_test": {
+      "samples": 2822,
+      "accuracy": 0.8593,
+      "balanced_accuracy": 0.829,
+      "macro_f1": 0.8154,
+      "weighted_f1": 0.862,
+      "roc_auc": 0.9122,
+      "positive_class": {
+        "precision": 0.9242,
+        "recall": 0.8875,
+        "f1_score": 0.9055
+      },
+      "negative_class": {
+        "precision": 0.685,
+        "recall": 0.7706,
+        "f1_score": 0.7253
+      },
+      "confusion_matrix": {
+        "true_negative": 524,
+        "false_positive": 156,
+        "false_negative": 241,
+        "true_positive": 1901
+      }
+    },
+    "full_test": {
+      "samples": 3094,
+      "accuracy": 0.85,
+      "balanced_accuracy": 0.8215,
+      "macro_f1": 0.7969,
+      "weighted_f1": 0.8551,
+      "roc_auc": 0.9042,
+      "positive_class": {
+        "precision": 0.931,
+        "recall": 0.8724,
+        "f1_score": 0.9008
+      },
+      "negative_class": {
+        "precision": 0.6298,
+        "recall": 0.7706,
+        "f1_score": 0.6931
+      },
+      "confusion_matrix": {
+        "true_negative": 524,
+        "false_positive": 156,
+        "false_negative": 308,
+        "true_positive": 2106
+      }
+    },
+    "negation_suite_20": "7/20",
+    "sentiment_scenarios_7": "3/7",
+    "cv_5x3_clean": {
+      "accuracy": {
+        "mean": 0.8513,
+        "std": 0.0057
+      },
+      "balanced_accuracy": {
+        "mean": 0.8189,
+        "std": 0.0061
+      },
+      "f1_macro": {
+        "mean": 0.805,
+        "std": 0.0066
+      },
+      "roc_auc": {
+        "mean": 0.9073,
+        "std": 0.0042
+      }
+    }
+  }
+}
