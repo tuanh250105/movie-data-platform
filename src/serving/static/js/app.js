@@ -343,10 +343,18 @@
         : "";
       meta.appendChild(el("span", "", `★ ${fmtDecimal(movie.vote_average, 1)}${votes}`));
     }
+    if (movie.media_type === "tv") {
+      meta.appendChild(el("span", "badge badge-tv", "Phim bộ"));
+    } else if (movie.media_type === "movie") {
+      meta.appendChild(el("span", "badge badge-movie", "Phim"));
+    }
     if (movie.recommendable === false) {
       meta.appendChild(el("span", "badge", "Mới từ TMDb"));
     }
     body.appendChild(meta);
+    if (movie.because_you_liked && movie.because_you_liked.title) {
+      body.appendChild(el("p", "card-reason", `Vì bạn thích: ${movie.because_you_liked.title}`));
+    }
     trigger.appendChild(body);
     trigger.addEventListener("click", () => openMovieDetail(movie));
     card.appendChild(trigger);
@@ -476,8 +484,14 @@
     state.searchAbort = new AbortController();
 
     renderSkeletonGrid(grid, 8);
+    const mtSelect = document.getElementById("filter-media-type");
+    const genreSelect = document.getElementById("filter-genre");
+    const filters = {
+      mediaType: mtSelect ? mtSelect.value : "",
+      genre: genreSelect ? genreSelect.value : "",
+    };
     try {
-      const data = await window.APP_API.searchMovies(q, 20, state.searchAbort.signal);
+      const data = await window.APP_API.searchMovies(q, 20, state.searchAbort.signal, filters);
       clearNode(grid);
       grid.setAttribute("aria-busy", "false");
 
@@ -1063,6 +1077,14 @@
       searchInput.addEventListener("input", () => {
         clearTimeout(state.searchTimer);
         state.searchTimer = setTimeout(() => runSearch(searchInput.value), DEBOUNCE_MS);
+      });
+      ["filter-media-type", "filter-genre"].forEach((fid) => {
+        const sel = document.getElementById(fid);
+        if (sel) {
+          sel.addEventListener("change", () => {
+            if (searchInput.value.trim()) runSearch(searchInput.value);
+          });
+        }
       });
     }
 

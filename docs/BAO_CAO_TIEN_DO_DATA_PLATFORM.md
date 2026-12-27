@@ -18,7 +18,7 @@
 | **1** | **Data Ingestion (Batch & On-Demand)** | Ingestion / Bronze | 15% | **COMPLETED** | **100%** | 23.373 phim, 16.393 review; 4 nhóm phân loại + 6 luồng nền; Schema Guard & log sanitization |
 | **2** | **Lakehouse Storage (Parquet Sync)** | Storage Layer | 15% | **COMPLETED** | **100%** | Đồng bộ CSV + Parquet Snappy cho Bronze/Silver/Gold (tiết kiệm 63,88%–62,79%) |
 | **3** | **Data Cleansing & Unlabeled Integrity** | Silver ETL | 15% | **COMPLETED** | **100%** | 0% trùng lặp, phẳng hóa JSON, gắn cờ 1.220 review unlabeled (15.173 có điểm: 76,2%/23,8%) |
-| **4** | **Gold Feature Store (Metadata Soup V2)** | Gold Layer | 15% | **COMPLETED** | **100%** | 23.373 phim × 20 cột (21,60 MB Parquet); 0,0% null metadata_soup |
+| **4** | **Gold Feature Store (Metadata Soup V2)** | Gold Layer | 15% | **COMPLETED** | **100%** | 23.373 phim × 21 cột (21,60 MB Parquet); 0,0% null metadata_soup |
 | **5** | **Machine Learning (Recommender & Sentiment B)** | AI / Models | 20% | **COMPLETED** | **100%** | Recommender 1,6 ms (CSR 10,02 MiB); Sentiment B Macro F1 81,72% / CV 0,8146 |
 | **6** | **Serving REST API & Static Web UI** | Serving Tier | 10% | **COMPLETED** | **100%** | Flask + Gunicorn, 11 kiểm thử đơn vị (mock TMDb), Web UI tại /, JSON error handlers, cảnh báo < 10 từ |
 | **7** | **Containerization & MLOps (Docker)** | Deployment | 10% | **COMPLETED** | **100%** | Dockerfile python:3.14-slim, non-root appuser (uid 1000), healthcheck urllib, mount ./data/raw |
@@ -29,7 +29,7 @@
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Bronze (Raw)** | 6 bảng (movies_metadata, credits, keywords, links, ratings, reviews) | Parquet + CSV | **133.258** | 21 (movies) | **56,63 MB** | 156,78 MB | **Tiết kiệm 63,88%** |
 | **Silver (Clean)** | 4 bảng (silver_movies, silver_credits, silver_keywords, silver_reviews) | Parquet + CSV | **86.512** | 24 (movies) | **61,92 MB** | 166,42 MB | **Tiết kiệm 62,79%** |
-| **Gold (Features)** | gold_movies_features | Parquet + CSV | **23.373** | 20 | **21,60 MB** | 42,93 MB | **Tiết kiệm 49,69%** |
+| **Gold (Features)** | gold_movies_features | Parquet + CSV | **23.373** | 21 | **21,60 MB** | 43,06 MB | **Tiết kiệm 49,84%** |
 
 ### 1.3. Bảng Nghiệm thu Hiệu năng Mô hình Học máy (Machine Learning Benchmarks)
 

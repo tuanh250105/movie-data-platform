@@ -16,7 +16,10 @@ Tất cả các thay đổi quan trọng của **Movie and TV Show Data Lakehous
   - Bổ sung `src/models/text_features.py` (gắn phạm vi phủ định `NOT_`) + TF-IDF n-gram `(1,3)` `25.000` đặc trưng + `LogisticRegression(class_weight='balanced', C=2.0)` (`476 KB`, `1,36 ms`).
   - Đạt **Accuracy 86,27%**, **Balanced Accuracy 82,25%**, **Macro F1 81,72%**, **ROC-AUC 0,9178** trên Clean Test (`2.936` mẫu); **CV 5×3**: `Macro F1 0,8146 ± 0,0082`, `ROC-AUC 0,9138 ± 0,0067`; `negation_suite_20` tăng gần gấp đôi (`7/20 → 13/20`).
   - Thí nghiệm Pha M2 với Zero-Shot Transformer ONNX INT8 (`distilbert-sst2-int8` và `twitter-roberta-int8`, lưu tại `tests/baselines/m2_sentiment_eval_23373.json`) bị lệch miền trên bài phê bình dài TMDb (`Macro F1` giảm xuống `75,85%` / `66,47%`, trễ `88–174 ms`) nên không triển khai; giữ M1 và ghi nhận hướng fine-tune có giám sát trên GPU.
-- **Kiểm thử & Đồng bộ**: **50 unit tests** PASS (`validate_gold.py` SUCCESS, `audit_project_sync.py --ci` 0 lỗi).
+- **Phân tích lỗi & Cải thiện tầng sản phẩm/dữ liệu**:
+  - Xuất bảng phân tích lỗi định lượng [tests/baselines/error_analysis_23373.json](tests/baselines/error_analysis_23373.json): `59,85%` lỗi Sentiment M1 nằm ở biên điểm `5,0/6,0`; rào chắn `margin < 0,20` bắt `49,5%` tổng số lỗi (`41,44%` error rate ở nhóm cảnh báo vs `8,13%` ở nhóm tự tin).
+  - Đưa cột `media_type` (`movie`/`tv`) từ Silver xuống Gold (`21` cột), `recommender_index.joblib`, API (`/api/search?media_type=...&genre=...`) và Web UI (nhãn *Phim* / *Phim bộ*, bộ lọc loại tác phẩm & thể loại, lời giải thích *"Vì bạn thích `<tên phim>`"* trên tab *Dành cho bạn*).
+- **Kiểm thử & Đồng bộ**: **51 unit tests** PASS (`validate_gold.py` SUCCESS, `audit_project_sync.py --ci` 0 lỗi).
 
 ---
 

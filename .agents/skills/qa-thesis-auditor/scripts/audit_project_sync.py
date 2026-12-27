@@ -38,7 +38,6 @@ FORBIDDEN_STALE_STRINGS = [
     "0.8989",
     "0.80 Sim",
     "0,80 Sim",
-    "21 thuộc tính",
     "Superset",
     "Exponential Backoff",
     "0.25s",
@@ -168,8 +167,8 @@ def main():
             )
         if b_reviews != s_reviews:
             issues.append(f"[PARITY ERROR] Review row count mismatch: Bronze={b_reviews}, Silver={s_reviews}")
-        if g_cols != 20:
-            issues.append(f"[SCHEMA ERROR] Gold feature_store col_count={g_cols} (expected 20)")
+        if g_cols != 21:
+            issues.append(f"[SCHEMA ERROR] Gold feature_store col_count={g_cols} (expected 21)")
 
         # Silver rated + unlabeled == total
         rev_chk = (silver.get("checks") or {}).get("reviews_rating_integrity") or {}

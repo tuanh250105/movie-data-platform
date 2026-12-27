@@ -99,7 +99,7 @@ flowchart TD
   - `silver_reviews`: 16.393 dòng (8 cột, 15.396,21 KB), gồm **15.173** bài có điểm (11.557 dương ≈ 76,2% / 3.616 âm ≈ 23,8%) và **1.220** bài `unlabeled` (thiếu điểm người dùng từ TMDb).
   - Tổng dung lượng Silver: **61,92 MB** Parquet so với **166,42 MB** CSV (tiết kiệm **62,79%**).
 - **Gold Layer & Machine Learning (`data/gold/gold_manifest.json`, `models/sentiment_metrics.json`)**:
-  - `gold_movies_features.parquet`: **23.373** bộ phim × **20** cột (22.117,24 KB ≈ 21,60 MB Parquet / 42,93 MB CSV, tỷ lệ rỗng `metadata_soup`: **0,0%**).
+  - `gold_movies_features.parquet`: **23.373** bộ phim × **21** cột (22.117,84 KB ≈ 21,60 MB Parquet / 43,06 MB CSV, tỷ lệ rỗng `metadata_soup`: **0,0%**).
   - **Content-Based Recommender**: TF-IDF 24.534 đặc trưng, ma trận thưa CSR `23.373 × 24.534` chiếm **10,02 MiB** (`data` 6,62 MiB + `indices` 3,31 MiB + `indptr` 0,089 MiB; cộng thêm `_tfidf_T` lúc phục vụ tổng ~**20,04 MiB**), tiết kiệm **99,77%** so với ma trận dày 4,27 GiB. Độ trễ đo trong container Docker (`localhost:5000`, 100 lần sau 5 warmup): tính toán Recommender **1,6 ms** (p95 **2,0 ms**), toàn HTTP `/api/recommend` **8,9 ms** (p95 **12,1 ms**); benchmark xen kẽ 200 lần giảm từ **30,9 ms → 3,0 ms** (nhanh gấp **10,3×**).
   - **Sentiment Classifier (Biến thể B — giữ 11 từ phủ định, bỏ nhãn không đáng tin khỏi train)**: lọc `word_count >= 10` còn **16.288** bài (`total_reviews` trong JSON); huấn luyện trên **11.763** mẫu sạch (bỏ 1.267 mẫu không đáng tin). Trên **tập test sạch (2.936 mẫu)**: Accuracy **86,27%**, Balanced Accuracy **82,25%**, Macro F1 **81,72%**, ROC-AUC **0,9178**, F1 lớp âm **72,60%**. Trên **tập test đầy đủ (3.258 mẫu)**: Macro F1 **80,00%**, ROC-AUC **0,9096**. Kiểm định chéo **5 fold × 3 lần lặp** trên tập sạch: Accuracy **0,8605 ± 0,0063**, Macro F1 **0,8146 ± 0,0082**, Balanced Accuracy **0,8208 ± 0,0088**, ROC-AUC **0,9138 ± 0,0067**.
   - **Độ trễ Serving API (trong container Docker, Gunicorn 1 worker × 4 threads)**: `/api/search` **12,3 ms** (p95 18,6 ms), `/api/sentiment` **5,7 ms** (p95 7,4 ms).
@@ -224,12 +224,12 @@ Chi tiết phân tích định lượng và hướng phát triển xem tại M�
 │   ├── pipeline/                       # __init__, transform_silver, validate_silver, build_gold, spark_session
 │   ├── models/                         # __init__, train_recommendation, train_sentiment, evaluate_sentiment_cv, validate_gold
 │   └── serving/                        # __init__, app.py, static/index.html
-├── tests/                              # Tổng cộng 50 unit tests (chạy bằng python -m unittest discover -s tests -v)
+├── tests/                              # Tổng cộng 51 unit tests (chạy bằng python -m unittest discover -s tests -v)
 │   ├── test_api.py                     # 11 test Flask test_client (mock TMDb, 0 ghi data/)
 │   ├── test_bronze_schema.py           # 4 test Bronze->Silver->Sentiment sandbox E2E
 │   ├── test_duckdb_delta.py            # 6 test DuckDB/Delta parity, Time Travel & cross-media_type guards
 │   ├── test_ui_and_csp.py              # 16 test Web UI tĩnh, CSP/HSTS/X-Frame-Options, /api/movies, E1/E3/E4/E9
-│   ├── test_v2_features.py             # 13 test user_store, personal hybrid, CSRF, rate limit, lock, backup/restore
+│   ├── test_v2_features.py             # 14 test user_store, personal hybrid, media_type filter, because_you_liked, CSRF, rate limit, lock, backup/restore
 │   ├── negation_suite_20.json          # Bộ 20 câu phủ định đơn giản
 │   ├── sentiment_scenarios.json        # 7 kịch bản cảm xúc mốc
 │   └── baselines/                      # Các file mốc JSON (CV 5x3, độ trễ, split IDs, parity, MovieLens)

@@ -57,7 +57,7 @@ Quy trình ETL tại `src/pipeline/transform_silver.py` chuyển đổi dữ li�
 1. **Hợp nhất đa bảng (Multi-source Feature Merge)**: Script `src/pipeline/build_gold.py` thực hiện phép nối trái (Left Join) giữa `silver_movies`, `silver_credits` và `silver_keywords` theo khóa chính `id`.
 
 <!-- AUTO:BEGIN THIET_KE_GOLD_STATS -->
-2. **Quy mô Feature Store**: Bảng đặc trưng `gold_movies_features.parquet` chứa chính xác **23.373 bộ phim** và **20 thuộc tính**, dung lượng **22.117,24 KB** (~21,60 MB Parquet / 42,93 MB CSV, tiết kiệm 49,69%), tỷ lệ rỗng của `metadata_soup` đạt **0,0%** (23.373/23.373 bản ghi hợp lệ).
+2. **Quy mô Feature Store**: Bảng đặc trưng `gold_movies_features.parquet` chứa chính xác **23.373 bộ phim** và **21 thuộc tính**, dung lượng **22.117,84 KB** (~21,60 MB Parquet / 43,06 MB CSV, tiết kiệm 49,84%), tỷ lệ rỗng của `metadata_soup` đạt **0,0%** (23.373/23.373 bản ghi hợp lệ).
 <!-- AUTO:END THIET_KE_GOLD_STATS -->
 
 3. **Quản trị dòng chảy dữ liệu (Data Lineage & Audit)**: Mỗi tầng đều tự động xuất tệp manifest kiểm toán độc lập (`data/raw/bronze_manifest.json`, `data/silver/silver_manifest.json`, `data/gold/gold_manifest.json`) cùng nguồn số liệu tổng hợp `docs/facts.json` được kiểm tra tự động bởi `audit_project_sync.py`.

@@ -436,6 +436,37 @@ class TestV2UserPersonalAndOps(unittest.TestCase):
             self.assertEqual(r_rp.returncode, 2)
             self.assertIn("PIPELINE LOCK BUSY", r_rp.stderr)
 
+    def test_media_type_filter_and_because_you_liked_explanation(self):
+        # 1. Filter by media_type=tv returns only TV series
+        r_tv = self.client.get("/api/search?q=game&media_type=tv&limit=10")
+        self.assertEqual(r_tv.status_code, 200)
+        d_tv = r_tv.get_json()
+        self.assertGreater(d_tv["count"], 0)
+        self.assertTrue(all(item["media_type"] == "tv" for item in d_tv["results"]))
+
+        # 2. Filter by media_type=movie & genre=action returns only action movies
+        r_mv = self.client.get("/api/search?q=batman&media_type=movie&genre=action&limit=10")
+        self.assertEqual(r_mv.status_code, 200)
+        d_mv = r_mv.get_json()
+        self.assertGreater(d_mv["count"], 0)
+        for item in d_mv["results"]:
+            self.assertEqual(item["media_type"], "movie")
+            self.assertIn("action", item["genres"].lower())
+
+        # 3. /api/recommend/personal returns "because_you_liked" explanation when user has likes
+        r_fb = self.client.post("/api/feedback", json={"movieId": 155, "action": "like"}, headers={"Origin": "http://localhost"})
+        self.assertEqual(r_fb.status_code, 200)
+        r_per = self.client.get("/api/recommend/personal?top_k=5")
+        self.assertEqual(r_per.status_code, 200)
+        d_per = r_per.get_json()
+        self.assertEqual(d_per["strategy"], "hybrid_user_profile")
+        self.assertGreater(len(d_per["recommendations"]), 0)
+        for rec in d_per["recommendations"]:
+            self.assertIn("media_type", rec)
+            self.assertIn("because_you_liked", rec)
+            self.assertEqual(rec["because_you_liked"]["movieId"], 155)
+            self.assertEqual(rec["because_you_liked"]["title"], "The Dark Knight")
+
 
 if __name__ == "__main__":
     unittest.main()

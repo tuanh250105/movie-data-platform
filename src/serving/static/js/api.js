@@ -83,8 +83,13 @@
     ApiError,
     formatApiError,
     getHealth: () => requestJson("/api/health"),
-    searchMovies: (q, limit, signal) =>
-      requestJson(`/api/search?q=${encodeURIComponent(q)}&limit=${encodeURIComponent(limit || 20)}`, { signal }),
+    searchMovies: (q, limit, signal, filters) => {
+      const f = filters || {};
+      let url = `/api/search?q=${encodeURIComponent(q)}&limit=${encodeURIComponent(limit || 20)}`;
+      if (f.mediaType) url += `&media_type=${encodeURIComponent(f.mediaType)}`;
+      if (f.genre) url += `&genre=${encodeURIComponent(f.genre)}`;
+      return requestJson(url, { signal });
+    },
     getMoviesByIds: (ids) =>
       requestJson(`/api/movies?ids=${encodeURIComponent(ids.join(","))}`),
     getRecommend: (movieId, topK, sortBy, signal) =>

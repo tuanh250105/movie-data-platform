@@ -1,0 +1,415 @@
+{
+  "sentiment_m1_error_analysis": {
+    "clean_test_total": 3007,
+    "total_errors": 406,
+    "error_rate_pct": 13.5,
+    "false_positives_true_neg_pred_pos": 184,
+    "false_negatives_true_pos_pred_neg": 222,
+    "error_factors_overlap_counts": {
+      "borderline_rating_5_or_6": {
+        "count": 243,
+        "pct_of_errors": 59.85,
+        "fp_count": 120,
+        "fn_count": 123
+      },
+      "contains_contrast_but_however": {
+        "count": 352,
+        "pct_of_errors": 86.7,
+        "vs_correct_pct": 84.35
+      },
+      "contains_negation_words": {
+        "count": 330,
+        "pct_of_errors": 81.28,
+        "vs_correct_pct": 78.74
+      },
+      "short_review_lt_30_words": {
+        "count": 27,
+        "pct_of_errors": 6.65
+      },
+      "flagged_low_confidence_margin_lt_0_20": {
+        "errors_in_low_conf": 201,
+        "total_low_conf": 485,
+        "low_conf_error_rate_pct": 41.44,
+        "high_conf_error_rate_pct": 8.13
+      }
+    },
+    "error_rate_by_rating": {
+      "0.5": {
+        "total": 1,
+        "errors": 0,
+        "error_rate_pct": 0.0
+      },
+      "1.0": {
+        "total": 82,
+        "errors": 19,
+        "error_rate_pct": 23.17
+      },
+      "1.5": {
+        "total": 1,
+        "errors": 0,
+        "error_rate_pct": 0.0
+      },
+      "2.0": {
+        "total": 67,
+        "errors": 6,
+        "error_rate_pct": 8.96
+      },
+      "3.0": {
+        "total": 84,
+        "errors": 8,
+        "error_rate_pct": 9.52
+      },
+      "3.5": {
+        "total": 2,
+        "errors": 1,
+        "error_rate_pct": 50.0
+      },
+      "4.0": {
+        "total": 179,
+        "errors": 29,
+        "error_rate_pct": 16.2
+      },
+      "5.0": {
+        "total": 301,
+        "errors": 120,
+        "error_rate_pct": 39.87
+      },
+      "5.5": {
+        "total": 1,
+        "errors": 1,
+        "error_rate_pct": 100.0
+      },
+      "6.0": {
+        "total": 623,
+        "errors": 123,
+        "error_rate_pct": 19.74
+      },
+      "6.5": {
+        "total": 10,
+        "errors": 1,
+        "error_rate_pct": 10.0
+      },
+      "7.0": {
+        "total": 745,
+        "errors": 57,
+        "error_rate_pct": 7.65
+      },
+      "7.5": {
+        "total": 11,
+        "errors": 3,
+        "error_rate_pct": 27.27
+      },
+      "8.0": {
+        "total": 443,
+        "errors": 18,
+        "error_rate_pct": 4.06
+      },
+      "8.5": {
+        "total": 4,
+        "errors": 0,
+        "error_rate_pct": 0.0
+      },
+      "9.0": {
+        "total": 229,
+        "errors": 7,
+        "error_rate_pct": 3.06
+      },
+      "9.5": {
+        "total": 1,
+        "errors": 0,
+        "error_rate_pct": 0.0
+      },
+      "10.0": {
+        "total": 223,
+        "errors": 13,
+        "error_rate_pct": 5.83
+      }
+    },
+    "high_confidence_fp_examples": [
+      {
+        "review_id": "66970ed12ebfab70e689f59e",
+        "rating": 5.0,
+        "true": "negative",
+        "pred": "positive",
+        "pos_prob": 0.9824,
+        "word_count": 419,
+        "snippet": "In director Johan Renck’s science fiction fantasy “Spaceman,” adapted from Jaroslav Kalfař’s 2017 novel Spaceman of Bohemia, viewers are taken on a philosophical journey into the d"
+      },
+      {
+        "review_id": "64bc4786c8a2d400e5b47cb2",
+        "rating": 5.0,
+        "true": "negative",
+        "pred": "positive",
+        "pos_prob": 0.9137,
+        "word_count": 12,
+        "snippet": "Nothing brilliant but some days it's fun to watch a Spanish comedy."
+      },
+      {
+        "review_id": "64cca43ee04d8a3aaa07930a",
+        "rating": 5.0,
+        "true": "negative",
+        "pred": "positive",
+        "pos_prob": 0.91,
+        "word_count": 474,
+        "snippet": "A sweet story about family, friends, and learning to love the person you are is wrapped up with a big, vivacious, raunchy bow in director Adele Lim‘s “Joy Ride,” a raucous comedy t"
+      }
+    ],
+    "high_confidence_fn_examples": [
+      {
+        "review_id": "5f0e8d759672ed0036473d4a",
+        "rating": 6.0,
+        "true": "positive",
+        "pred": "negative",
+        "pos_prob": 0.0505,
+        "word_count": 327,
+        "snippet": "Decent watch, probably won't watch again, and can't recommend.  It's not that it's a bad movie: I'm not a big Elizabeth Banks fan, and you get a lot of her, like 90% of the movie i"
+      },
+      {
+        "review_id": "65941801e004a66d63184ef8",
+        "rating": 6.0,
+        "true": "positive",
+        "pred": "negative",
+        "pos_prob": 0.0703,
+        "word_count": 235,
+        "snippet": "This could have been quite a funny spoof on all things zombie, if only it were just twenty minutes or so shorter! It all centres around a production team making a (very) cheap and "
+      },
+      {
+        "review_id": "5fa048bcede1b00039e7400c",
+        "rating": 6.0,
+        "true": "positive",
+        "pred": "negative",
+        "pos_prob": 0.0721,
+        "word_count": 247,
+        "snippet": "It feels like there's a really good movie hidden somewhere in here, but perhaps not a comedy.  As far as the comedy goes, its biggest obstacle is Brad Pitt. I remember seeing anoth"
+      }
+    ]
+  },
+  "recommender_m2_error_analysis": {
+    "catalog_size": 23373,
+    "metadata_sparsity": {
+      "missing_keywords_count": 2833,
+      "missing_keywords_pct": 12.12,
+      "missing_director_count": 999,
+      "missing_director_pct": 4.27,
+      "short_overview_lt_15_words_count": 406,
+      "short_overview_lt_15_words_pct": 1.74,
+      "both_missing_kw_and_dir_count": 29
+    },
+    "sparse_vs_rich_top1_similarity_sample50": {
+      "sparse_median_sim": 0.4076,
+      "rich_median_sim": 0.4366
+    },
+    "probe_checks": {
+      "155_The Dark Knight": {
+        "genre_overlap_top5_pct": 100.0,
+        "top5": [
+          {
+            "movieId": 49026,
+            "title": "The Dark Knight Rises",
+            "genres": "action, crime, drama, thriller",
+            "sim": 0.5492
+          },
+          {
+            "movieId": 272,
+            "title": "Batman Begins",
+            "genres": "drama, crime, action",
+            "sim": 0.5008
+          },
+          {
+            "movieId": 268,
+            "title": "Batman",
+            "genres": "fantasy, action, crime",
+            "sim": 0.39
+          },
+          {
+            "movieId": 414906,
+            "title": "The Batman",
+            "genres": "crime, mystery, thriller",
+            "sim": 0.3724
+          },
+          {
+            "movieId": 31598,
+            "title": "Q & A",
+            "genres": "action, thriller, crime",
+            "sim": 0.3584
+          }
+        ]
+      },
+      "27205_Inception": {
+        "genre_overlap_top5_pct": 100.0,
+        "top5": [
+          {
+            "movieId": 157336,
+            "title": "Interstellar",
+            "genres": "adventure, drama, science fiction",
+            "sim": 0.3261
+          },
+          {
+            "movieId": 72545,
+            "title": "Journey 2: The Mysterious Island",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.3404
+          },
+          {
+            "movieId": 118340,
+            "title": "Guardians of the Galaxy",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.3171
+          },
+          {
+            "movieId": 177677,
+            "title": "Mission: Impossible - Rogue Nation",
+            "genres": "action, adventure",
+            "sim": 0.3173
+          },
+          {
+            "movieId": 577922,
+            "title": "Tenet",
+            "genres": "action, thriller, science fiction",
+            "sim": 0.3126
+          }
+        ]
+      },
+      "157336_Interstellar": {
+        "genre_overlap_top5_pct": 100.0,
+        "top5": [
+          {
+            "movieId": 286217,
+            "title": "The Martian",
+            "genres": "science fiction, drama, adventure",
+            "sim": 0.3766
+          },
+          {
+            "movieId": 181808,
+            "title": "Star Wars: The Last Jedi",
+            "genres": "adventure, action, science fiction",
+            "sim": 0.363
+          },
+          {
+            "movieId": 455839,
+            "title": "Time Trap",
+            "genres": "science fiction, adventure",
+            "sim": 0.3562
+          },
+          {
+            "movieId": 438631,
+            "title": "Dune",
+            "genres": "science fiction, adventure",
+            "sim": 0.3338
+          },
+          {
+            "movieId": 27205,
+            "title": "Inception",
+            "genres": "action, science fiction, adventure",
+            "sim": 0.3261
+          }
+        ]
+      },
+      "496243_Parasite": {
+        "genre_overlap_top5_pct": 100.0,
+        "top5": [
+          {
+            "movieId": 72066,
+            "title": "Children...",
+            "genres": "crime, thriller, drama",
+            "sim": 0.3679
+          },
+          {
+            "movieId": 1151766,
+            "title": "Murder Report",
+            "genres": "drama, thriller",
+            "sim": 0.3568
+          },
+          {
+            "movieId": 623135,
+            "title": "Sinkhole",
+            "genres": "comedy, drama",
+            "sim": 0.3487
+          },
+          {
+            "movieId": 11423,
+            "title": "Memories of Murder",
+            "genres": "crime, drama, thriller",
+            "sim": 0.3275
+          },
+          {
+            "movieId": 68529,
+            "title": "Kick the Moon",
+            "genres": "comedy, drama",
+            "sim": 0.3495
+          }
+        ]
+      },
+      "128_Princess Mononoke": {
+        "genre_overlap_top5_pct": 100.0,
+        "top5": [
+          {
+            "movieId": 4935,
+            "title": "Howl's Moving Castle",
+            "genres": "fantasy, animation, adventure",
+            "sim": 0.4426
+          },
+          {
+            "movieId": 81,
+            "title": "Warriors of the Wind",
+            "genres": "adventure, animation, fantasy",
+            "sim": 0.4204
+          },
+          {
+            "movieId": 11621,
+            "title": "Porco Rosso",
+            "genres": "animation, adventure, fantasy",
+            "sim": 0.4012
+          },
+          {
+            "movieId": 8392,
+            "title": "My Neighbor Totoro",
+            "genres": "fantasy, animation, family",
+            "sim": 0.3798
+          },
+          {
+            "movieId": 12429,
+            "title": "Ponyo",
+            "genres": "animation, fantasy, family",
+            "sim": 0.3836
+          }
+        ]
+      },
+      "567973_Furie": {
+        "genre_overlap_top5_pct": 100.0,
+        "top5": [
+          {
+            "movieId": 988667,
+            "title": "Furies",
+            "genres": "action, drama, thriller",
+            "sim": 0.5219
+          },
+          {
+            "movieId": 293768,
+            "title": "Kidnap",
+            "genres": "action, thriller",
+            "sim": 0.3708
+          },
+          {
+            "movieId": 821937,
+            "title": "578: Magnum",
+            "genres": "action, thriller",
+            "sim": 0.3706
+          },
+          {
+            "movieId": 1289601,
+            "title": "Life After Fighting",
+            "genres": "action, drama, thriller",
+            "sim": 0.3565
+          },
+          {
+            "movieId": 55208,
+            "title": "Clash",
+            "genres": "action, thriller, romance",
+            "sim": 0.3659
+          }
+        ]
+      }
+    }
+  }
+}

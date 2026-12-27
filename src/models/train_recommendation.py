@@ -170,9 +170,12 @@ class MovieRecommender:
             poster_path = "" if pd.isna(raw_poster) else str(raw_poster)
             raw_vote_count = row.get("vote_count", 0)
             vote_count = 0 if pd.isna(raw_vote_count) else int(raw_vote_count)
+            raw_media_type = row.get("media_type", "movie")
+            media_type = "movie" if pd.isna(raw_media_type) or str(raw_media_type).strip() == "" else str(raw_media_type).strip().lower()
             results.append({
                 "rank": rank,
                 "movieId": int(row["id"]),
+                "media_type": media_type,
                 "title": row["title"],
                 "release_year": int(row.get("release_year", 0)),
                 "genres": row.get("genres_clean", ""),
@@ -264,6 +267,26 @@ class MovieRecommender:
             elapsed_ms = round((time.time() - start_t) * 1000, 2)
             strategy = "hybrid_user_profile"
 
+        # Compute per-recommendation "because_you_liked" explanation (< 0.3 ms)
+        because_map = {}
+        if liked_indices and len(top_indices) > 0:
+            top_arr = np.asarray(top_indices, dtype=np.int64)
+            liked_arr = np.asarray(liked_indices, dtype=np.int64)
+            pair_csr = self.tfidf_matrix[top_arr].dot(self.tfidf_matrix[liked_arr].T).toarray()
+            if self._dense_f32 is not None and self._dense_alpha > 0.0:
+                pair_dense = self._dense_f32[top_arr].dot(self._dense_f32[liked_arr].T).astype(np.float64)
+                pair_sim = self._dense_alpha * pair_dense + (1.0 - self._dense_alpha) * pair_csr
+            else:
+                pair_sim = pair_csr
+            best_pos = np.argmax(pair_sim, axis=1)
+            for row_i, item_idx in enumerate(top_arr):
+                best_liked_idx = int(liked_arr[int(best_pos[row_i])])
+                l_row = self.movies_df.iloc[best_liked_idx]
+                because_map[int(item_idx)] = {
+                    "movieId": int(l_row["id"]),
+                    "title": str(l_row["title"]),
+                }
+
         results = []
         for rank, idx in enumerate(top_indices, 1):
             if idx in exclude_set:
@@ -273,9 +296,12 @@ class MovieRecommender:
             poster_path = "" if pd.isna(raw_poster) else str(raw_poster)
             raw_vc = row.get("vote_count", 0)
             vote_count = 0 if pd.isna(raw_vc) else int(raw_vc)
-            results.append({
+            raw_mt = row.get("media_type", "movie")
+            media_type = "movie" if pd.isna(raw_mt) or str(raw_mt).strip() == "" else str(raw_mt).strip().lower()
+            item_obj = {
                 "rank": rank,
                 "movieId": int(row["id"]),
+                "media_type": media_type,
                 "title": row["title"],
                 "release_year": int(row.get("release_year", 0)),
                 "genres": row.get("genres_clean", ""),
@@ -288,7 +314,10 @@ class MovieRecommender:
                 "similarity_score": round(float(sim_vector[idx]), 4),
                 "final_score": round(float(final_scores[idx]), 4),
                 "query_time_ms": elapsed_ms,
-            })
+            }
+            if int(idx) in because_map:
+                item_obj["because_you_liked"] = because_map[int(idx)]
+            results.append(item_obj)
         return results, strategy
 
 def _prefix_entity_tokens(series: pd.Series, prefix: str, repeat: int = 1) -> list:
@@ -367,10 +396,12 @@ def train_recommender():
     
     # Store minimal metadata for inference to save disk & RAM
     inference_cols = [
-        "id", "title", "release_year", "genres_clean",
+        "id", "media_type", "title", "release_year", "genres_clean",
         "director_clean", "top_cast_clean", "original_language",
         "vote_average", "vote_count", "popularity", "poster_path"
     ]
+    if "media_type" not in df_gold.columns:
+        df_gold["media_type"] = "movie"
     df_inference = df_gold[inference_cols].copy()
     joblib.dump(df_inference, index_artifact_path, compress=3)
 
